@@ -376,7 +376,7 @@ test('a failed hypothesis degrades independently while the remaining agents stil
     writeIncidentCorpus(root);
     class RedisFailingStore extends MockEvidenceStore {
       override async grep(options: Parameters<MockEvidenceStore['grep']>[0]) {
-        if (options.directory === 'logs/redis.log') throw new Error('fixture grep backend unavailable');
+        if (options.directory === 'logs/redis.log' && options.pattern.includes('cache eviction burst')) throw new Error('fixture grep backend unavailable');
         return super.grep(options);
       }
     }

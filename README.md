@@ -2,7 +2,7 @@
 
 Incident Lens helps on-call engineers reconstruct a checkout outage from an evidence bundle. It checks for a bad deploy, database saturation, a Redis failure, and a payment-provider failure in parallel. Each hypothesis comes with file-and-line citations. The final report explains what started the incident, what amplified it, and what to do next.
 
-The demo uses **INC-4711**, a synthetic checkout outage. Checkout timeouts and an exhausted Postgres pool are both visible. The deploy notes and payment-service logs connect the rollout of `SETTLEMENT_V2` to a skipped connection release. Pool saturation follows, which changes what the on-call engineer should address first.
+The interactive demo uses **INC-4711**, a synthetic checkout outage. Checkout timeouts and an exhausted Postgres pool are both visible. The deploy notes and payment-service logs connect the rollout of `SETTLEMENT_V2` to a skipped connection release. Pool saturation follows, which changes what the on-call engineer should address first. A second non-interactive regression corpus, **INC-5300**, inverts the trap: the deploy is innocent and sustained Redis checkout-session eviction is the real initiating cause.
 
 ![Parallel hypothesis fan-out with cited evidence and the verified Archil usage map](docs/incident-lens-fanout.jpg)
 
@@ -24,7 +24,7 @@ React console -> Node API -> investigation engine
  bad-deploy   database    cache/Redis   payment-provider
  agent        saturation  agent         agent
      +------------+-----------+-----------+------------+
-        12 parallel serverless grep searches on the shared root
+        parallel serverless evidence searches on the shared root
 
 Lifecycle proof on the same disk:
   cp-base checkpoint -> four copy-on-write branches -> per-hypothesis mirrors
@@ -35,7 +35,7 @@ Lifecycle proof on the same disk:
 
 The investigation topology needs three things at once: many parallel readers over the same evidence, isolated per-hypothesis write namespaces, and a verifiable before/after record of what the investigation wrote. Recreating that with ordinary infrastructure means copying the bundle per agent or building snapshot, branch, search, and diff orchestration before the product idea can even be tested.
 
-Archil collapses those primitives into the demo path: serverless grep fans out the twelve evidence searches without provisioning search workers; a base checkpoint freezes the evidence state; cheap copy-on-write branches give each hypothesis its own artifact mirror; and a final checkpoint diff makes the written artifacts auditable. Grep has no branch selector, so the searches intentionally read the shared root evidence while the branches prove isolated artifact writes.
+Archil collapses those primitives into the demo path: serverless grep fans out evidence searches without provisioning search workers; a base checkpoint freezes the evidence state; cheap copy-on-write branches give each hypothesis its own artifact mirror; and a final checkpoint diff makes the written artifacts auditable. Grep has no branch selector, so the searches intentionally read the shared root evidence while the branches prove isolated artifact writes.
 
 ## First live smoke proof
 
@@ -51,6 +51,17 @@ First approved smoke, 2026-12-11 UTC, `aws-us-west-2`:
 | Simulated storage/search primitives in the Archil usage map | **0** |
 
 The 14-call in-app total excludes the separately captured preflight exec; including that preflight, estimated serverless usage was 15 calls / $0.00075 at list price before tiny storage/egress and billing rounding. Machine-readable proof is included in this repository: [readback verification](docs/demo-proof/readback-verify.json), [preflight](docs/demo-proof/preflight.json), [local API capture](docs/demo-proof/local-api-capture.json), [cleanup dry-run](docs/demo-proof/cleanup-dry-run.json), [cleanup deletion](docs/demo-proof/cleanup-delete.json), and [v2 recording metadata](docs/demo-proof/incident-lens-demo-archil-v2-voiced-recording-metadata.json).
+
+## Validated on multiple incident types
+
+The live Archil smoke above proves the storage/search lifecycle. Separately, the generalized reasoning engine was validated in mock mode against **two synthetic incident types with inverted correct answers**. The same unmodified `InvestigationService` ran both corpora. The probe asserts the expected outcomes externally and does not modify the engine; deterministic causal selection and remediation are evidence-derived rather than keyed to the incident ID. This validation is local-file/mock evidence reasoning, not a second Archil smoke.
+
+| Incident | Correct answer the engine had to discover | Engine result | Score pattern | Citation-backed first action |
+| --- | --- | --- | --- | --- |
+| INC-4711 | `payments-service v2.18.0` enabled `SETTLEMENT_V2`; the settlement path skipped connection release, exhausted Postgres, and checkout 5xx followed | **Correct**: deploy-caused Postgres exhaustion, confidence **0.95** | bad-deploy **0.90**, database-saturation **0.80**, cache-failure **0.08**, provider-failure **0.00** | Disable `SETTLEMENT_V2` or roll back `payments-service` |
+| INC-5300 | recommendations prefetch filled shared Redis; sustained maxmemory eviction removed live `checkout-session` keys and checkout failed closed | **Correct**: Redis cache eviction, confidence **0.93** | cache-failure **0.96**, bad-deploy **0.00**, database-saturation **0.05**, provider-failure **0.02** | Pause the recommendations prefetch and protect or scale the Redis checkout-session namespace |
+
+Regression proof is machine-readable in [generality-mock-probe.json](docs/demo-proof/generality-mock-probe.json). On 2026-12-11 UTC the full source workspace verification passed: `npm run typecheck`, **116/116 tests**, `npm run build`, and `npm run probe:generality`. The curated public export intentionally omits scaffold-only wizard/deploy tests; its exact validation passed **91/91 tests**, typecheck, build, the generality probe, and a mock quickstart through the Vite proxy with 22 citations, 15 grep rows, and 7 explicitly simulated lifecycle rows. The regression suite also covers adversarial mutations for negated prefetch and operations, dry-run Redis evidence, success-only or 4xx responses, internal status codes masquerading as public impact, untimed evidence, disjoint eviction minutes, temporal inversion, missing mitigation, rollback-only deployment evidence, provider outages, duplicate exclusions, opposite model prose, unrelated remediation, and self-excluding causal verdicts.
 
 ## Quickstart
 
@@ -84,7 +95,7 @@ Archil grep has no branch selector, so all four hypotheses search the root evide
 | Area | Source |
 | --- | --- |
 | Evidence generation and adapters | [Corpus](src/server/evidence/corpus.ts), [local store](src/server/evidence/mockStore.ts), [Archil store](src/server/evidence/archilStore.ts) |
-| Fan-out, scoring and report | [Investigation engine](src/server/investigation/engine.ts), [citation validation](src/server/investigation/reconciler.ts) |
+| Fan-out, scoring and report | [Investigation engine](src/server/investigation/engine.ts), [evidence signals](src/server/investigation/evidenceSignals.ts), [causal-chain evaluation](src/server/investigation/causalChains.ts), [citation validation](src/server/investigation/reconciler.ts) |
 | UI and API | [Console](src/client/App.tsx), [evidence inspector](src/client/components/EvidenceInspector.tsx), [API](src/server/api.ts) |
 
 ### Optional Gemini validation
@@ -105,6 +116,7 @@ Set `INCIDENT_LENS_LLM=1` and configure a key to enable Gemini validation. Gemin
 | `npm run archil:verify -- --run-id <id>` | After the smoke, independently read back the fixture marker, report and hypothesis artifacts, byte-exact branch mirrors, citations, and checkpoint diff without printing credentials. |
 | `npm run archil:cleanup` | Dry-run or explicitly delete a verified Incident Lens smoke disk after the approved smoke evidence has been captured. Deletion requires `--confirm-delete` and verifies the fixture revision marker first. |
 | `npm run capture:run -- <output.json>` | Capture the local API health, overview, usage counters, and latest run JSON without credentials for smoke/demo evidence. |
+| `npm run probe:generality` | Run the same engine against INC-4711 and INC-5300 in mock mode and write a machine-readable correctness artifact. |
 
 | Variables | Behavior |
 | --- | --- |
@@ -121,9 +133,9 @@ Set `INCIDENT_LENS_LLM=1` and configure a key to enable Gemini validation. Gemin
 
 ## Verification
 
-Run `npm run typecheck`, `npm test`, and `npm run build` from this directory. The suite covers local file-and-line search, the synthetic incident outcome, structured causal Gemini validation and fallback, and offline Archil configuration and opt-in checks. For a manual mock check, expand a citation and compare its excerpt to the corresponding fixture line. Then confirm that the report separates the rollout from the downstream pool exhaustion and that the usage map marks checkpoint, branch, and diff as simulated.
+Run `npm run typecheck`, `npm test`, `npm run build`, and `npm run probe:generality` from this directory. The suite covers local file-and-line search, both synthetic incident outcomes, causal-chain temporal and provenance rules, structured causal Gemini validation and fallback, and offline Archil configuration and opt-in checks. For a manual mock check, expand a citation and compare its excerpt to the corresponding fixture line. Then confirm that the report separates the rollout from the downstream pool exhaustion and that the usage map marks checkpoint, branch, and diff as simulated.
 
-Earlier local checks passed for the build, test suite, and mock browser flow. One live local Gemini run passed the current structured causal validation while deterministic rules rendered the report. The path is also covered by citation, temporal, causal-order, and adversarial remediation regression tests. The approved 2026-12-11 live smoke additionally read back the fixture marker, final report, four hypothesis artifacts, four byte-exact branch mirrors, 26/26 citations, and a base/final root diff with 7 changed paths, including all five investigation artifact JSON files.
+Earlier local checks passed for the build, test suite, and mock browser flow. One historical live local Gemini run passed structured causal validation before the generality refactor while deterministic rules rendered the report. The current generalized validation path is covered by fixture-backed structured-output tests; no new provider call was part of the final export validation. The path is also covered by citation, temporal, causal-order, and adversarial remediation regression tests. The approved 2026-12-11 live smoke additionally read back the fixture marker, final report, four hypothesis artifacts, four byte-exact branch mirrors, 26/26 citations, and a base/final root diff with 7 changed paths, including all five investigation artifact JSON files.
 
 ## Safety and data boundaries
 
@@ -135,4 +147,4 @@ Earlier local checks passed for the build, test suite, and mock browser flow. On
 
 ## Verified boundaries
 
-The first live smoke verifies object writes, root grep, checkpoints, branch creation, byte-exact branch artifact mirrors, and the root diff for the synthetic corpus. It does not prove branch-scoped grep, sandbox execution inside the investigation loop, production incident data, or autonomous model-generated hypothesis selection. Archil grep reads the shared root evidence because the grep API has no branch selector. The cost figure is a local serverless list-price estimate and excludes tiny storage/egress and any billing-system rounding.
+The first live smoke verifies object writes, root grep, checkpoints, branch creation, byte-exact branch artifact mirrors, and the root diff for the synthetic corpus. It does not prove branch-scoped grep, sandbox execution inside the investigation loop, production incident data, or autonomous model-generated hypothesis selection. The multi-incident validation is mock-mode evidence reasoning over synthetic corpora; it is not a second Archil smoke and does not prove arbitrary user-supplied evidence bundles. Archil grep reads the shared root evidence because the grep API has no branch selector. The cost figure is a local serverless list-price estimate and excludes tiny storage/egress and any billing-system rounding.

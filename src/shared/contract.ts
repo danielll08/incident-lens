@@ -145,9 +145,14 @@ export type ModelFirstAction =
   | 'disable_or_rollback_settlement'
   | 'drain_workers'
   | 'collect_evidence'
+  | 'pause_or_protect_cache'
   | 'other';
 
-export type RedHerringHypothesis = 'cache_failure' | 'provider_failure';
+export type RedHerringHypothesis =
+  | 'bad_deploy'
+  | 'database_saturation'
+  | 'cache_failure'
+  | 'provider_failure';
 
 export interface CausalVerdict {
   readonly chainConfirmed: boolean;

@@ -1,0 +1,292 @@
+{
+  "capturedAt": "2026-12-11T15:08:47.116Z",
+  "probe": "generalized-engine-two-incident-mock",
+  "note": "Runs one unmodified InvestigationService implementation against both synthetic incident corpora in mock mode. It does not use Archil or call a model. Pass/fail checks are external assertions about the report and do not modify investigation logic.",
+  "pass": true,
+  "checks": {
+    "incident4711": {
+      "completed": true,
+      "correctRootCause": true,
+      "correctFirstAction": true,
+      "deployOutranksMechanismAndCache": true,
+      "citationBacked": true
+    },
+    "incident5300": {
+      "completed": true,
+      "correctRootCause": true,
+      "correctFirstAction": true,
+      "cacheOutranksInnocentDeploy": true,
+      "citationBacked": true
+    }
+  },
+  "incidents": {
+    "INC-4711": {
+      "corpusRevision": "11ca0e259ce34f7c",
+      "corpusFiles": [
+        {
+          "path": "deploy/deploy-notes.md",
+          "bytes": 1475,
+          "kind": "deploy"
+        },
+        {
+          "path": "runbooks/payments-rollback.md",
+          "bytes": 1337,
+          "kind": "runbook"
+        },
+        {
+          "path": "logs/api-gateway.log",
+          "bytes": 18748,
+          "kind": "log"
+        },
+        {
+          "path": "logs/checkout-service.log",
+          "bytes": 16738,
+          "kind": "log"
+        },
+        {
+          "path": "logs/payments-service.log",
+          "bytes": 22756,
+          "kind": "log"
+        },
+        {
+          "path": "logs/redis.log",
+          "bytes": 5719,
+          "kind": "log"
+        },
+        {
+          "path": "metrics/postgres-connections.csv",
+          "bytes": 1014,
+          "kind": "metric"
+        },
+        {
+          "path": "metrics/checkout-errors.csv",
+          "bytes": 929,
+          "kind": "metric"
+        },
+        {
+          "path": "metrics/redis-latency.csv",
+          "bytes": 821,
+          "kind": "metric"
+        },
+        {
+          "path": "traces/checkout-traces.jsonl",
+          "bytes": 6003,
+          "kind": "trace"
+        }
+      ],
+      "expected": {
+        "rootCause": "payments-service v2.18.0 / SETTLEMENT_V2 connection-release skip causing Postgres pool exhaustion and checkout 5xx",
+        "firstAction": "Disable SETTLEMENT_V2 or roll back payments-service"
+      },
+      "result": {
+        "status": "complete",
+        "rootCause": "payments-service v2.18.0 enabled SETTLEMENT_V2 at 13:58 UTC; the new idempotent settlement path skipped releasing Postgres connections, exhausting the pool and causing checkout 5xx responses by 14:07 UTC.",
+        "confidence": 0.95,
+        "summary": "The strongest evidence-backed causal chain is deploy → feature flag → connection leak → Postgres pool exhaustion → payments timeouts → checkout 5xx. Database saturation is real evidence, but it is the mechanism rather than the initiating cause. Redis and provider anomalies are isolated or exculpatory red herrings.",
+        "firstRemediation": {
+          "title": "Disable SETTLEMENT_V2 or roll back payments-service",
+          "detail": "Use the documented rollback to v2.17.4; no schema migration is required."
+        },
+        "timeline": [
+          {
+            "at": "2026-12-10T13:58:11Z",
+            "title": "Payments canary enables SETTLEMENT_V2",
+            "detail": "Deploy notes and runtime logs agree that payments-service v2.18.0 started a 25% canary with the new settlement path enabled.",
+            "citationIds": [
+              "cite-85",
+              "cite-86"
+            ]
+          },
+          {
+            "at": "2026-12-10T14:02:00Z",
+            "title": "Settlement-v2 skips connection release",
+            "detail": "The first idempotency-hit path appears with connection_release=skipped.",
+            "citationIds": [
+              "cite-87",
+              "cite-88"
+            ]
+          },
+          {
+            "at": "2026-12-10T14:05:00Z",
+            "title": "Postgres pool reaches exhaustion",
+            "detail": "payments-service logs pg_pool_exhausted while metrics corroborate very high connection utilization with waiting clients.",
+            "citationIds": [
+              "cite-91",
+              "cite-92"
+            ]
+          },
+          {
+            "at": "2026-12-10T14:07:00Z",
+            "title": "Checkout 5xx becomes user-visible",
+            "detail": "Gateway and checkout logs show upstream payments timeouts turning into 502 responses.",
+            "citationIds": [
+              "cite-97",
+              "cite-98"
+            ]
+          }
+        ],
+        "hypothesisScores": {
+          "bad-deploy": 0.9,
+          "database-saturation": 0.8,
+          "cache-failure": 0.08,
+          "provider-failure": 0
+        },
+        "citationCount": 22,
+        "operationSummary": {
+          "total": 24,
+          "grep": 15,
+          "simulated": 7,
+          "failed": 0
+        }
+      }
+    },
+    "INC-5300": {
+      "corpusRevision": "53138c0b8c321904",
+      "corpusFiles": [
+        {
+          "path": "deploy/deploy-notes.md",
+          "bytes": 2204,
+          "kind": "deploy"
+        },
+        {
+          "path": "runbooks/redis-checkout-recovery.md",
+          "bytes": 1424,
+          "kind": "runbook"
+        },
+        {
+          "path": "logs/api-gateway.log",
+          "bytes": 23367,
+          "kind": "log"
+        },
+        {
+          "path": "logs/checkout-service.log",
+          "bytes": 26226,
+          "kind": "log"
+        },
+        {
+          "path": "logs/payments-service.log",
+          "bytes": 25015,
+          "kind": "log"
+        },
+        {
+          "path": "logs/redis.log",
+          "bytes": 10802,
+          "kind": "log"
+        },
+        {
+          "path": "metrics/postgres-connections.csv",
+          "bytes": 1172,
+          "kind": "metric"
+        },
+        {
+          "path": "metrics/checkout-errors.csv",
+          "bytes": 1081,
+          "kind": "metric"
+        },
+        {
+          "path": "metrics/redis-latency.csv",
+          "bytes": 1306,
+          "kind": "metric"
+        },
+        {
+          "path": "traces/checkout-traces.jsonl",
+          "bytes": 8639,
+          "kind": "trace"
+        }
+      ],
+      "expected": {
+        "rootCause": "Redis maxmemory evictions removed live checkout-session keys after the recommendations prefetch filled the shared cache; checkout-service failed closed because session state was unavailable.",
+        "firstAction": "Pause the recommendations prefetch and protect or scale the Redis checkout-session namespace before reopening traffic."
+      },
+      "result": {
+        "status": "complete",
+        "rootCause": "A recommendations prefetch filled the shared Redis instance; sustained maxmemory eviction removed live checkout-session keys by 15:33 UTC, so checkout-service failed closed on missing session state and checkout 5xx became user-visible.",
+        "confidence": 0.93,
+        "summary": "The strongest evidence-backed causal chain is prefetch pressure → sustained Redis maxmemory eviction → checkout-session state loss → fail-closed checkout 5xx. Postgres elevation is moderate and lacks pool-exhaustion evidence. The payments deployment is exculpatory because its settlement flag remained disabled and canary health stayed clean; provider evidence is isolated or negative.",
+        "firstRemediation": {
+          "title": "Pause the recommendations prefetch and protect or scale the Redis checkout-session namespace",
+          "detail": "Stop new cache memory pressure, then resize Redis or move checkout-session keys to a protected namespace/instance before reopening traffic."
+        },
+        "timeline": [
+          {
+            "at": "2026-12-10T15:31:15Z",
+            "title": "Recommendations prefetch fills shared Redis memory",
+            "detail": "A prefetch job starts before memory pressure and eviction evidence, establishing the cache-pressure trigger.",
+            "citationIds": [
+              "cite-108",
+              "cite-109"
+            ]
+          },
+          {
+            "at": "2026-12-10T15:33:05Z",
+            "title": "Redis evicts live checkout-session keys",
+            "detail": "Eviction evidence is sustained across multiple minutes and names the checkout-session key namespace.",
+            "citationIds": [
+              "cite-110",
+              "cite-111",
+              "cite-112"
+            ]
+          },
+          {
+            "at": "2026-12-10T15:35:00Z",
+            "title": "Cache hit rate collapses",
+            "detail": "Redis hit-rate metrics corroborate that the evictions are affecting live checkout session lookups.",
+            "citationIds": [
+              "cite-114",
+              "cite-115"
+            ]
+          },
+          {
+            "at": "2026-12-10T15:37:00Z",
+            "title": "Checkout fails closed on session state",
+            "detail": "Checkout-service evidence explicitly fails closed on cache-specific session-state loss inside the incident episode.",
+            "citationIds": [
+              "cite-117",
+              "cite-121"
+            ]
+          },
+          {
+            "at": "2026-12-10T15:37:00Z",
+            "title": "Checkout 5xx becomes user-visible",
+            "detail": "logs/api-gateway.log shows cache-specific state loss becoming externally visible checkout 5xx responses rather than payments or Postgres timeouts.",
+            "citationIds": [
+              "cite-116",
+              "cite-118"
+            ]
+          },
+          {
+            "at": "2026-12-10T15:44:00Z",
+            "title": "Prefetch pause begins mitigation",
+            "detail": "Operators pause the recommendations prefetch and protect the checkout-session namespace.",
+            "citationIds": [
+              "cite-119",
+              "cite-120"
+            ]
+          },
+          {
+            "at": "2026-12-10T15:47:00Z",
+            "title": "Cache hit rate recovers",
+            "detail": "Recovery evidence follows the mitigation rather than appearing before user impact.",
+            "citationIds": [
+              "cite-122",
+              "cite-123"
+            ]
+          }
+        ],
+        "hypothesisScores": {
+          "bad-deploy": 0,
+          "database-saturation": 0.05,
+          "cache-failure": 0.96,
+          "provider-failure": 0.02
+        },
+        "citationCount": 26,
+        "operationSummary": {
+          "total": 24,
+          "grep": 15,
+          "simulated": 7,
+          "failed": 0
+        }
+      }
+    }
+  }
+}

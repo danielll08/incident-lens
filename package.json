@@ -17,7 +17,8 @@
     "archil:cleanup": "node --import tsx scripts/archil-cleanup.ts",
     "capture:run": "node --import tsx scripts/capture-run-evidence.ts",
     "archil:preflight": "node --import tsx scripts/archil-preflight.ts",
-    "archil:verify": "node --import tsx scripts/archil-verify.ts"
+    "archil:verify": "node --import tsx scripts/archil-verify.ts",
+    "probe:generality": "node --import tsx scripts/probe-generality.ts"
   },
   "dependencies": {
     "disk": "1.19.2",

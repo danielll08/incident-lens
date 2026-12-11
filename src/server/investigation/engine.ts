@@ -8,11 +8,20 @@ import type {
   InvestigationRun,
   OperationKind,
   OperationLogEntry,
+  RedHerringHypothesis,
 } from '../../shared/contract.js';
 import { HYPOTHESES, hypothesisById } from '../../shared/contract.js';
 import type { EvidenceStore, GrepMatch, InvestigationArtifact } from '../evidence/store.js';
 import { isEvidenceLifecycleStore } from '../evidence/store.js';
 import type { Reconciler } from './reconciler.js';
+import type { EvidenceSignal, HypothesisAssessment, SearchEvidenceBatch } from './evidenceSignals.js';
+import { assessHypothesisEvidence, timestampMs } from './evidenceSignals.js';
+import {
+  analyzeCausalEvidence,
+  buildDeterministicIncidentReport,
+  templateFor,
+  type CausalAnalysis,
+} from './causalChains.js';
 
 interface MutableInvestigationRun {
   id: string;
@@ -30,136 +39,135 @@ interface MutableInvestigationRun {
 interface SearchSpec {
   readonly directory?: string;
   readonly pattern: string;
-  readonly weight: number;
-  readonly citationWeight: EvidenceCitation['weight'];
   readonly note: string;
   readonly maxResults?: number;
+  readonly ignoreCase?: boolean;
 }
 
 interface HypothesisSpec {
   readonly id: HypothesisId;
   readonly searches: readonly SearchSpec[];
-  readonly confirmedSummary: string;
-  readonly rejectedSummary: string;
-  readonly rejectedReason: string;
 }
 
 const HYPOTHESIS_SPECS: readonly HypothesisSpec[] = [
   {
     id: 'bad-deploy',
-    confirmedSummary:
-      'Confirmed as the initiating cause: the v2.18.0 payments canary enabled SETTLEMENT_V2 shortly before pool exhaustion, and the rollback path is documented.',
-    rejectedSummary: 'Not supported: no deploy or feature-flag evidence found.',
-    rejectedReason: 'Not rejected — selected as the initiating cause.',
     searches: [
       {
         directory: 'deploy',
-        pattern: 'payments-service v2\\.18\\.0|SETTLEMENT_V2',
-        weight: 0.36,
-        citationWeight: 'strong',
-        note: 'Deploy notes place the payments canary and feature flag immediately before the incident.',
+        pattern: 'canary rollout|deploy activation|feature flag|feature_flag=|SETTLEMENT_V2|rollback',
+        note: 'Deploy notes establish rollout timing, flag state, rollout percentage and operator context.',
+        maxResults: 40,
+        ignoreCase: true,
       },
       {
         directory: 'logs/payments-service.log',
-        pattern: 'SETTLEMENT_V2|connection_release=skipped',
-        weight: 0.32,
-        citationWeight: 'strong',
-        note: 'Runtime logs tie SETTLEMENT_V2 to a connection-release failure path.',
+        pattern: 'deploy activation|feature_flag=|connection_release=|canary health review',
+        note: 'Runtime logs test whether deploy prose became an enabled code path and whether connection release failed.',
+        maxResults: 40,
+        ignoreCase: true,
       },
       {
         directory: 'runbooks',
-        pattern: 'SETTLEMENT_V2|v2\\.17\\.4|rollback',
-        weight: 0.16,
-        citationWeight: 'moderate',
-        note: 'The runbook provides a safe rollback/disable action for this exact failure mode.',
+        pattern: 'rollback|roll back|disable feature flag|do not roll back|active_connections',
+        note: 'Runbooks are evidence for safe mitigation, but negated rollback warnings must not become deploy proof.',
+        maxResults: 30,
+        ignoreCase: true,
       },
     ],
   },
   {
     id: 'database-saturation',
-    confirmedSummary:
-      'Confirmed as the failure mechanism, not the initiating cause: Postgres connections saturated after the settlement-v2 path appeared.',
-    rejectedSummary: 'Not supported: no pool exhaustion or connection timeout evidence found.',
-    rejectedReason: 'Rejected as root cause because saturation starts after the payments rollout; it is the mechanism downstream of the bad deploy.',
     searches: [
       {
         directory: 'logs/payments-service.log',
-        pattern: 'pg_pool_exhausted|connection checkout timeout',
-        weight: 0.25,
-        citationWeight: 'strong',
-        note: 'Payments logs show the pool exhausting and checkout timeouts directly.',
+        pattern: 'pg_pool_exhausted|connection_checkout_timeout|connection checkout timeout',
+        note: 'Payments logs test for explicit pool exhaustion and connection checkout timeout evidence.',
+        maxResults: 40,
+        ignoreCase: true,
       },
       {
         directory: 'metrics/postgres-connections.csv',
-        pattern: '199,200',
-        weight: 0.18,
-        citationWeight: 'strong',
-        note: 'Postgres metrics corroborate near-total pool saturation.',
+        pattern: '^\\d{4}-',
+        note: 'Postgres metrics provide the full utilization time series so saturation can be assessed by threshold and duration.',
+        maxResults: 80,
       },
       {
         directory: 'traces',
         pattern: 'connection checkout timeout',
-        weight: 0.1,
-        citationWeight: 'moderate',
-        note: 'Distributed traces place latency inside the payments settlement span.',
+        note: 'Distributed traces place latency inside the payments settlement span without treating trace status alone as user-visible proof.',
+        maxResults: 20,
+        ignoreCase: true,
       },
       {
         directory: 'logs/api-gateway.log',
         pattern: 'status=502 .*upstream_error=payments_timeout',
-        weight: 0.06,
-        citationWeight: 'moderate',
         note: 'Gateway logs show when payments timeouts become user-visible checkout 5xx responses.',
+        maxResults: 20,
       },
       {
         directory: 'logs/checkout-service.log',
         pattern: 'dependency=payments-service .*error=upstream_timeout',
-        weight: 0.05,
-        citationWeight: 'moderate',
         note: 'Checkout logs tie the user-visible failure back to the payments dependency.',
+        maxResults: 20,
       },
     ],
   },
   {
     id: 'cache-failure',
-    confirmedSummary: 'Cache evidence exists but looks isolated and self-recovered.',
-    rejectedSummary: 'Not supported: no cache anomaly evidence found.',
-    rejectedReason: 'Rejected: Redis had a brief eviction burst but recovered before the sustained checkout failure and does not explain Postgres pool exhaustion.',
     searches: [
       {
         directory: 'logs/redis.log',
-        pattern: 'eviction burst|latency recovered',
-        weight: 0.12,
-        citationWeight: 'weak',
-        note: 'Redis noise exists, but the recovery line weakens it as a root cause.',
+        pattern: 'recommendations prefetch|cache eviction burst|prefetch paused|cache latency recovered',
+        note: 'Redis logs test cache pressure, namespace-specific eviction, mitigation and recovery without cross-file result crowding.',
+        maxResults: 64,
+        ignoreCase: true,
+      },
+      {
+        directory: 'logs/api-gateway.log',
+        pattern: 'cache_state_unavailable',
+        note: 'Gateway logs independently test whether cache-specific state loss became user-visible checkout 5xx responses.',
+        maxResults: 32,
+        ignoreCase: true,
+      },
+      {
+        directory: 'logs/checkout-service.log',
+        pattern: 'session_state_unavailable|cache session lookup failed|pause-recommendations-prefetch|hit rate recovered',
+        note: 'Checkout logs independently test fail-closed session-state impact, mitigation and recovery.',
+        maxResults: 48,
+        ignoreCase: true,
+      },
+      {
+        directory: 'deploy',
+        pattern: 'recommendations prefetch|shared Redis|same logical Redis|checkout-session namespace',
+        note: 'Deploy notes corroborate whether the timed prefetch job actually writes into the shared Redis instance.',
+        maxResults: 24,
+        ignoreCase: true,
       },
       {
         directory: 'metrics/redis-latency.csv',
-        pattern: '38,1842',
-        weight: 0.08,
-        citationWeight: 'weak',
-        note: 'The Redis latency spike is narrow rather than sustained.',
+        pattern: '^\\d{4}-',
+        note: 'Redis metrics provide the full eviction, hit-rate, memory and latency time series for sustained-vs-isolated analysis.',
+        maxResults: 80,
       },
     ],
   },
   {
     id: 'provider-failure',
-    confirmedSummary: 'Only an isolated provider timeout appears; there is no sustained provider failure pattern.',
-    rejectedSummary: 'Not supported: no downstream provider timeout evidence found.',
-    rejectedReason: 'Rejected: the only provider timeout is isolated and recovers, while repeated failures are connection checkout timeouts inside payments-service.',
     searches: [
       {
         directory: 'logs/payments-service.log',
-        pattern: 'downstream provider timeout|provider timeout',
-        weight: 0.13,
-        citationWeight: 'weak',
-        note: 'A provider timeout exists but is explicitly isolated and recovered.',
+        pattern: 'downstream provider timeout|provider timeout|provider authorization succeeded',
+        note: 'Provider timeouts are evaluated alongside successful authorizations and isolated/recovered qualifiers.',
+        maxResults: 60,
+        ignoreCase: true,
       },
       {
         directory: 'deploy',
-        pattern: 'provider status|Stripe outage',
-        weight: 0.06,
-        citationWeight: 'weak',
-        note: 'Deploy notes say no broad provider outage was posted.',
+        pattern: 'provider status|Stripe outage|broad provider outage',
+        note: 'Deploy notes test whether a broad provider outage was actually posted.',
+        maxResults: 20,
+        ignoreCase: true,
       },
     ],
   },
@@ -182,40 +190,42 @@ function confidenceLabel(score: number): HypothesisResult['confidenceLabel'] {
   return 'low';
 }
 
-function excerpt(text: string): string {
-  return text.length <= 240 ? text : `${text.slice(0, 237)}…`;
-}
-
-function observedAt(text: string): string | undefined {
-  const match = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/.exec(text);
-  return match?.[0];
-}
-
-function citationsFromMatches(
-  hypothesisId: HypothesisId,
-  search: SearchSpec,
-  matches: readonly GrepMatch[],
-  nextId: () => string,
-): EvidenceCitation[] {
-  return matches.slice(0, 3).map((match) => {
-    const base: EvidenceCitation = {
-      id: nextId(),
-      hypothesisId,
-      filePath: match.filePath,
-      line: match.line,
-      excerpt: excerpt(match.text),
-      weight: search.citationWeight,
-      note: search.note,
-    };
-    const at = observedAt(match.text);
-    return at === undefined ? base : { ...base, observedAt: at };
-  });
-}
-
 function specFor(id: HypothesisId): HypothesisSpec {
   const found = HYPOTHESIS_SPECS.find((spec) => spec.id === id);
   if (found === undefined) throw new Error(`missing hypothesis spec: ${id}`);
   return found;
+}
+
+
+function citationsFromSignals(
+  hypothesisId: HypothesisId,
+  signals: readonly EvidenceSignal[],
+  nextId: () => string,
+): EvidenceCitation[] {
+  const citations: EvidenceCitation[] = [];
+  const bySourceLine = new Map<string, EvidenceCitation>();
+  for (const signal of signals) {
+    const sourceKey = `${signal.filePath}:${String(signal.line)}`;
+    const existing = bySourceLine.get(sourceKey);
+    if (existing !== undefined) {
+      signal.citationId = existing.id;
+      continue;
+    }
+    const citation: EvidenceCitation = {
+      id: nextId(),
+      hypothesisId,
+      filePath: signal.filePath,
+      line: signal.line,
+      excerpt: signal.excerpt,
+      weight: signal.weight,
+      note: signal.detail,
+      ...(signal.observedAt === undefined ? {} : { observedAt: signal.observedAt }),
+    };
+    signal.citationId = citation.id;
+    bySourceLine.set(sourceKey, citation);
+    citations.push(citation);
+  }
+  return citations;
 }
 
 const SERVERLESS_CALL_ESTIMATE_USD = 0.00005;
@@ -377,8 +387,12 @@ export class InvestigationService {
         HYPOTHESES.map((definition, index) => this.investigateHypothesis(run, definition.id, index)),
       );
       const lifecycleForFailures = isEvidenceLifecycleStore(this.store) ? this.store : null;
+      const hypothesisAssessments: HypothesisAssessment[] = [];
       hypothesisResults.forEach((result, index) => {
-        if (result.status !== 'rejected') return;
+        if (result.status === 'fulfilled') {
+          hypothesisAssessments.push(result.value);
+          return;
+        }
         const definition = HYPOTHESES[index];
         if (definition === undefined) return;
         const message = result.reason instanceof Error ? result.reason.message : 'hypothesis investigation failed';
@@ -393,6 +407,9 @@ export class InvestigationService {
       if (!run.hypotheses.some((hypothesis) => hypothesis.status === 'concluded')) {
         throw new Error('insufficient-evidence: every hypothesis evidence search failed; refusing to reconcile or claim a root cause');
       }
+      const preliminaryCausalAnalysis = analyzeCausalEvidence(hypothesisAssessments);
+      this.augmentCitationsForCausalAnalysis(run, hypothesisAssessments, preliminaryCausalAnalysis);
+      const causalAnalysis = analyzeCausalEvidence(hypothesisAssessments);
       run.status = 'reconciling';
       const synthesisOperation = this.addOperation(
         run,
@@ -412,7 +429,7 @@ export class InvestigationService {
       if (this.reconciler !== null) {
         try {
           const candidate = await this.reconciler.reconcile(run);
-          if (candidate !== null && modelReportAlignsWithEvidence(run, candidate)) {
+          if (candidate !== null && modelReportAlignsWithEvidence(run, candidate, causalAnalysis)) {
             modelReport = candidate;
           } else {
             reconciliationFailure = 'model output did not align with the deterministic causal evidence';
@@ -423,8 +440,9 @@ export class InvestigationService {
           modelReport = null;
         }
       }
-      const report = buildIncidentReport(
+      const report = buildDeterministicIncidentReport(
         run,
+        causalAnalysis,
         this.reconciler === null ? 'deterministic' : modelReport === null ? 'gemini-fallback' : 'gemini',
       );
       run.report = report;
@@ -543,21 +561,52 @@ export class InvestigationService {
     }
   }
 
+  private augmentCitationsForCausalAnalysis(
+    run: MutableInvestigationRun,
+    assessments: readonly HypothesisAssessment[],
+    analysis: CausalAnalysis,
+  ): void {
+    const selected = analysis.selected;
+    if (selected === undefined) return;
+    const requiredByHypothesis = new Map<HypothesisId, EvidenceSignal[]>();
+    for (const stage of selected.stages) {
+      if (!stage.confirmed) continue;
+      for (const signal of stage.signals) {
+        const existing = requiredByHypothesis.get(signal.hypothesisId) ?? [];
+        existing.push(signal);
+        requiredByHypothesis.set(signal.hypothesisId, existing);
+      }
+    }
+
+    for (const assessment of assessments) {
+      const union: EvidenceSignal[] = [];
+      const seen = new Set<string>();
+      for (const signal of [...assessment.citationSignals, ...(requiredByHypothesis.get(assessment.id) ?? [])]) {
+        const key = `${signal.kind}:${signal.polarity}:${signal.filePath}:${String(signal.line)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        union.push(signal);
+      }
+      const citations = citationsFromSignals(assessment.id, union, () => this.nextCitationId());
+      this.updateHypothesis(run, assessment.id, { citations });
+    }
+  }
+
   private async investigateHypothesis(
     run: MutableInvestigationRun,
     id: HypothesisId,
     index: number,
-  ): Promise<void> {
+  ): Promise<HypothesisAssessment> {
     const spec = specFor(id);
     this.updateHypothesis(run, id, {
       status: 'searching',
       startedAt: nowIso(),
-      summary: 'Searching targeted evidence; file-and-line citations attach as matches are found.',
+      summary: 'Searching targeted evidence; citations attach only when extraction classifies them as relevant supporting or exculpatory evidence.',
     });
     await sleep((500 + index * 180) * this.timeScale);
 
-    const citations: EvidenceCitation[] = [];
-    let score = 0;
+    const batches: SearchEvidenceBatch[] = [];
+    let citations: EvidenceCitation[] = [];
     let searchesCompleted = 0;
     for (const search of spec.searches) {
       const operationId = this.addOperation(
@@ -582,6 +631,7 @@ export class InvestigationService {
           maxResults: search.maxResults ?? 4,
           contextBefore: 0,
           contextAfter: 0,
+          ignoreCase: search.ignoreCase ?? false,
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : 'unknown search error';
@@ -592,29 +642,30 @@ export class InvestigationService {
       this.applyMeasuredOperationCost(run, operationId, this.store.mode === 'archil' ? SERVERLESS_CALL_ESTIMATE_USD : 0);
       this.completeOperation(run, operationId, `${String(matches.length)} matching line(s).`);
       searchesCompleted += 1;
-      if (matches.length > 0) {
-        score += search.weight + Math.min(0.04, (matches.length - 1) * 0.01);
-        citations.push(...citationsFromMatches(id, search, matches, () => this.nextCitationId()));
-        this.updateHypothesis(run, id, { status: 'citing', citations: [...citations], searchesCompleted });
-      } else {
-        this.updateHypothesis(run, id, { searchesCompleted });
-      }
+      batches.push({ hypothesisId: id, matches });
+
+      const partialAssessment = assessHypothesisEvidence(id, batches);
+      citations = citationsFromSignals(id, partialAssessment.citationSignals, () => this.nextCitationId());
+      this.updateHypothesis(run, id, {
+        ...(citations.length > 0 ? { status: 'citing' as const, citations: [...citations] } : {}),
+        searchesCompleted,
+      });
       await sleep(420 * this.timeScale);
     }
 
-    score = Math.min(0.96, score);
-    const confirmed = citations.length > 0;
-    const rejectedReason = id === 'bad-deploy' ? undefined : spec.rejectedReason;
+    const assessment = assessHypothesisEvidence(id, batches);
+    citations = citationsFromSignals(id, assessment.citationSignals, () => this.nextCitationId());
     this.updateHypothesis(run, id, {
       status: 'concluded',
       concludedAt: nowIso(),
-      score,
-      confidenceLabel: confidenceLabel(score),
-      summary: confirmed ? spec.confirmedSummary : spec.rejectedSummary,
+      score: assessment.score,
+      confidenceLabel: confidenceLabel(assessment.score),
+      summary: assessment.summary,
       citations,
       searchesCompleted,
-      ...(rejectedReason === undefined ? {} : { rejectedReason }),
+      ...(assessment.rejectedReason === undefined ? {} : { rejectedReason: assessment.rejectedReason }),
     });
+    return assessment;
   }
 
   private applyMeasuredOperationCost(
@@ -706,120 +757,119 @@ export class InvestigationService {
   }
 }
 
-function hypothesisResult(run: InvestigationRun, hypothesisId: HypothesisId): HypothesisResult | undefined {
-  return run.hypotheses.find((candidate) => candidate.id === hypothesisId);
-}
-
-function citationIdsMatching(
-  run: InvestigationRun,
-  hypothesisId: HypothesisId,
-  terms: readonly string[],
-  count: number,
-): readonly string[] {
-  const hypothesis = hypothesisResult(run, hypothesisId);
-  if (hypothesis === undefined) return [];
-  const selected = new Set<string>();
-  for (const term of terms) {
-    const needle = term.toLowerCase();
-    const found = hypothesis.citations.find(
-      (citation) =>
-        !selected.has(citation.id) &&
-        (citation.excerpt.toLowerCase().includes(needle) || citation.filePath.toLowerCase().includes(needle)),
-    );
-    if (found !== undefined) selected.add(found.id);
-    if (selected.size >= count) break;
-  }
-  return [...selected];
-}
-
-function hasCitationMatching(run: InvestigationRun, hypothesisId: HypothesisId, term: string): boolean {
-  return citationIdsMatching(run, hypothesisId, [term], 1).length > 0;
-}
-
-function citationTimeMatching(run: InvestigationRun, hypothesisId: HypothesisId, term: string): string | undefined {
-  const hypothesis = hypothesisResult(run, hypothesisId);
-  if (hypothesis === undefined) return undefined;
-  const needle = term.toLowerCase();
-  return hypothesis.citations.find((citation) => citation.excerpt.toLowerCase().includes(needle))?.observedAt;
-}
-
-function causalChainConfirmedFor(run: InvestigationRun): boolean {
-  const hasDeployEvidence = hasCitationMatching(run, 'bad-deploy', 'SETTLEMENT_V2');
-  const hasLeakEvidence = hasCitationMatching(run, 'bad-deploy', 'connection_release=skipped');
-  const hasPoolEvidence =
-    hasCitationMatching(run, 'database-saturation', 'pg_pool_exhausted') ||
-    hasCitationMatching(run, 'database-saturation', '199,200');
-  return hasDeployEvidence && hasLeakEvidence && hasPoolEvidence;
-}
-
-function checkoutImpactConfirmedFor(run: InvestigationRun): boolean {
-  return (
-    hasCitationMatching(run, 'database-saturation', 'status=502') ||
-    hasCitationMatching(run, 'database-saturation', 'upstream_timeout') ||
-    hasCitationMatching(run, 'database-saturation', 'payments_timeout')
-  );
-}
-
 function citationsById(run: InvestigationRun): ReadonlyMap<string, EvidenceCitation> {
   return new Map(run.hypotheses.flatMap((hypothesis) => hypothesis.citations.map((citation) => [citation.id, citation] as const)));
 }
 
-function citationEvidenceMatches(citations: readonly EvidenceCitation[], terms: readonly string[]): boolean {
-  return citations.some((citation) => {
-    const text = `${citation.filePath}\n${citation.excerpt}`.toLowerCase();
-    return terms.some((term) => text.includes(term));
-  });
+function firstRemediationActionIsUngrounded(report: IncidentReport, chainId: string): boolean {
+  const firstStep = [...report.remediation].sort((left, right) => left.order - right.order)[0];
+  const firstStepText = firstStep === undefined ? '' : `${firstStep.title} ${firstStep.detail}`.toLowerCase();
+  const cacheChain = chainId === 'cache-checkout-session-eviction';
+  const actionTerms = cacheChain
+    ? ['pause', 'protect', 'scale', 'resize', 'stop']
+    : ['disable', 'rollback', 'roll back', 'stop'];
+  const targetTerms = cacheChain
+    ? ['prefetch', 'redis', 'cache', 'checkout-session', 'checkout session']
+    : ['settlement', 'payments', 'canary', 'feature flag'];
+  const firstStepAction = actionTerms.find((action) => firstStepText.includes(action));
+  if (firstStepAction === undefined) return true;
+  const actionIndex = firstStepText.indexOf(firstStepAction);
+  const actionPrefix = firstStepText.slice(0, actionIndex);
+  if (/(?:do\s+not|don't|avoid|never|without|instead\s+of|rather\s+than|not)\s*$/.test(actionPrefix)) return true;
+  const afterAction = firstStepText.slice(actionIndex + firstStepAction.length, actionIndex + firstStepAction.length + 140);
+  const targetIndex = Math.min(...targetTerms.map((term) => {
+    const index = afterAction.indexOf(term);
+    return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+  }));
+  if (targetIndex === Number.MAX_SAFE_INTEGER) return true;
+  const beforeTarget = afterAction.slice(0, targetIndex);
+  if (/(?:because|since|in response to|due to)\b/.test(beforeTarget)) return true;
+  const decoyTerms = cacheChain
+    ? ['database', 'postgres', 'backup', 'payment', 'stripe', 'deploy']
+    : ['redis', 'cache', 'backup', 'stripe', 'provider'];
+  return decoyTerms.some((term) => beforeTarget.includes(term));
 }
 
-const MODEL_EVIDENCE_REQUIREMENTS = {
-  deploy: ['deploy activation', 'canary rollout started'],
-  leak: ['connection_release=skipped'],
-  pool: ['pg_pool_exhausted', '199,200', 'active_connections'],
-  impact: ['status=502', 'upstream_timeout', 'payments_timeout'],
-} as const;
-
-type CausalStage = keyof typeof MODEL_EVIDENCE_REQUIREMENTS;
-
-function timestampMs(value: string): number | null {
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : null;
+function redHerringForInitiatingCause(cause: string): RedHerringHypothesis | undefined {
+  if (cause === 'payments_settlement_deploy') return 'bad_deploy';
+  if (cause === 'database_saturation') return 'database_saturation';
+  if (cause === 'cache_failure') return 'cache_failure';
+  if (cause === 'provider_failure') return 'provider_failure';
+  return undefined;
 }
 
-function firstEvidenceTime(citations: readonly EvidenceCitation[], terms: readonly string[]): number | null {
-  const times = citations
-    .filter((citation) => citationEvidenceMatches([citation], terms))
-    .map((citation) => citation.observedAt)
-    .filter((value): value is string => value !== undefined)
-    .map((value) => timestampMs(value))
-    .filter((value): value is number => value !== null)
-    .sort((left, right) => left - right);
-  return times[0] ?? null;
+function sameMembers(left: readonly string[], right: readonly string[]): boolean {
+  const leftSet = new Set(left);
+  const rightSet = new Set(right);
+  return leftSet.size === left.length && rightSet.size === right.length &&
+    leftSet.size === rightSet.size && [...leftSet].every((entry) => rightSet.has(entry));
 }
 
-function modelReportAlignsWithEvidence(run: InvestigationRun, report: IncidentReport): boolean {
-  if (!causalChainConfirmedFor(run) || !checkoutImpactConfirmedFor(run)) return false;
+function rootCauseContradictsChain(rootCause: string, chainId: string): boolean {
+  const terms = chainId === 'cache-checkout-session-eviction'
+    ? '(?:cache|redis|eviction|prefetch)'
+    : '(?:payments|deploy|settlement)';
+  const negatedSubject = new RegExp(String.raw`${terms}.{0,60}(?:was\s+not|were\s+not|is\s+not|are\s+not|did\s+not\s+(?:cause|trigger|lead\s+to|explain)|was\s+not\s+responsible|were\s+not\s+responsible|not\s+the\s+(?:root|initiating|cause)|not\s+causal|(?:is|was)?\s*innocent|red\s+herring|exonerated)`, 'i');
+  const negatedAlternative = new RegExp(String.raw`(?:instead\s+of|rather\s+than|not|even\s+though|despite).{0,60}${terms}`, 'i');
+  return negatedSubject.test(rootCause) || negatedAlternative.test(rootCause);
+}
+
+function timelineCoversCausalStages(report: IncidentReport, citationIndex: ReadonlyMap<string, EvidenceCitation>, selected: CausalAnalysis['selected']): boolean {
+  if (selected === undefined) return false;
+  const requiredStages = selected.stages.filter((stage) => stage.requiredForMechanism || stage.impactStage);
+  let startIndex = 0;
+  for (const stage of requiredStages) {
+    const stageCitationIds = new Set(stage.signals.map((signal) => signal.citationId).filter((id): id is string => id !== undefined));
+    if (stageCitationIds.size === 0) return false;
+    let found = false;
+    for (let index = startIndex; index < report.timeline.length; index += 1) {
+      const event = report.timeline[index];
+      if (event === undefined) continue;
+      const eventAt = timestampMs(event.at);
+      const matchingStageCitations = event.citationIds
+        .filter((id) => stageCitationIds.has(id))
+        .map((id) => citationIndex.get(id))
+        .filter((citation): citation is EvidenceCitation => citation !== undefined);
+      if (matchingStageCitations.some((citation) => citation.observedAt !== undefined && timestampMs(citation.observedAt) === eventAt)) {
+        startIndex = index + 1;
+        found = true;
+        break;
+      }
+    }
+    if (!found) return false;
+  }
+  return true;
+}
+
+function modelReportAlignsWithEvidence(run: InvestigationRun, report: IncidentReport, analysis: CausalAnalysis): boolean {
+  const selected = analysis.selected;
+  if (selected?.mechanismConfirmed !== true) return false;
+  const template = templateFor(selected);
   const verdict = report.causalVerdict;
   if (
     verdict?.chainConfirmed !== true ||
-    verdict.initiatingCause !== 'payments_settlement_deploy' ||
-    verdict.postgresPoolIsDownstreamMechanism !== true ||
-    verdict.checkoutImpactConfirmed !== true ||
-    verdict.firstAction !== 'disable_or_rollback_settlement' ||
-    !verdict.redHerringsExcluded.includes('cache_failure') ||
-    !verdict.redHerringsExcluded.includes('provider_failure')
+    verdict.initiatingCause !== selected.initiatingCause ||
+    verdict.postgresPoolIsDownstreamMechanism !== selected.postgresPoolIsDownstreamMechanism ||
+    verdict.checkoutImpactConfirmed !== selected.impactConfirmed ||
+    verdict.firstAction !== selected.firstAction ||
+    !sameMembers(verdict.redHerringsExcluded, selected.expectedRedHerrings) ||
+    (() => {
+      const ownHypothesis = redHerringForInitiatingCause(verdict.initiatingCause);
+      return ownHypothesis !== undefined && verdict.redHerringsExcluded.includes(ownHypothesis);
+    })()
   ) return false;
   if (report.timeline.length < 2) return false;
-  const citationIndex = citationsById(run);
+
   const rootCause = report.rootCause.toLowerCase();
-  if (/(redis|cache|stripe|provider)/.test(rootCause)) return false;
+  if (template.disallowedRootCauseTerms.some((term) => rootCause.includes(term))) return false;
+  const requiredRootCauseTerms = selected.id === 'cache-checkout-session-eviction'
+    ? ['cache']
+    : ['payments'];
+  if (!requiredRootCauseTerms.some((term) => rootCause.includes(term))) return false;
+  if (rootCauseContradictsChain(rootCause, selected.id)) return false;
+  if (firstRemediationActionIsUngrounded(report, selected.id)) return false;
 
-  const firstStep = [...report.remediation].sort((left, right) => left.order - right.order)[0];
-  const firstStepText = firstStep === undefined ? '' : `${firstStep.title} ${firstStep.detail}`.toLowerCase();
-  const firstStepAction = ['disable', 'rollback', 'roll back', 'stop'].find((action) => firstStepText.includes(action));
-  const firstStepActionPrefix = firstStepAction === undefined ? '' : firstStepText.slice(0, firstStepText.indexOf(firstStepAction));
-  const firstStepNegated = /(?:do\s+not|don't|avoid|never|without|instead\s+of|rather\s+than|not)\s*$/.test(firstStepActionPrefix);
-  if (firstStepNegated) return false;
-
+  const citationIndex = citationsById(run);
   const reportCitations: EvidenceCitation[] = [];
   const seenCitationIds = new Set<string>();
   let previousEventAt = -1;
@@ -841,149 +891,5 @@ function modelReportAlignsWithEvidence(run: InvestigationRun, report: IncidentRe
     if (!eventCitations.some((citation) => citation.observedAt !== undefined && timestampMs(citation.observedAt) === eventAt)) return false;
   }
 
-  const deployAt = firstEvidenceTime(reportCitations, MODEL_EVIDENCE_REQUIREMENTS.deploy);
-  const leakAt = firstEvidenceTime(reportCitations, MODEL_EVIDENCE_REQUIREMENTS.leak);
-  const poolAt = firstEvidenceTime(reportCitations, MODEL_EVIDENCE_REQUIREMENTS.pool);
-  const impactAt = firstEvidenceTime(reportCitations, MODEL_EVIDENCE_REQUIREMENTS.impact);
-  if (deployAt === null || leakAt === null || poolAt === null || impactAt === null) return false;
-  return deployAt <= leakAt && leakAt <= poolAt && poolAt <= impactAt;
-}
-
-type ReconcilerMode = 'deterministic' | 'gemini' | 'gemini-fallback';
-
-function buildIncidentReport(run: InvestigationRun, reconcilerMode: ReconcilerMode = 'deterministic'): IncidentReport {
-  const badDeploy = hypothesisResult(run, 'bad-deploy');
-  const database = hypothesisResult(run, 'database-saturation');
-  const badScore = badDeploy?.score ?? 0;
-  const databaseScore = database?.score ?? 0;
-  const hasDeployEvidence = hasCitationMatching(run, 'bad-deploy', 'SETTLEMENT_V2');
-  const hasLeakEvidence = hasCitationMatching(run, 'bad-deploy', 'connection_release=skipped');
-  const hasPoolEvidence =
-    hasCitationMatching(run, 'database-saturation', 'pg_pool_exhausted') ||
-    hasCitationMatching(run, 'database-saturation', '199,200');
-  const hasCheckoutEvidence = checkoutImpactConfirmedFor(run);
-  const causalChainConfirmed = causalChainConfirmedFor(run);
-  const cacheAssessed = hypothesisResult(run, 'cache-failure')?.status === 'concluded';
-  const providerAssessed = hypothesisResult(run, 'provider-failure')?.status === 'concluded';
-  const uncausedConfidence = causalChainConfirmed
-    ? Math.min(0.95, 0.52 + badScore * 0.25 + databaseScore * 0.18 + (hasCheckoutEvidence ? 0.03 : 0))
-    : hasDeployEvidence
-      ? Math.min(0.68, 0.32 + badScore * 0.3)
-      : Math.min(0.4, Math.max(badScore, databaseScore) * 0.35);
-  const confidence = causalChainConfirmed && !hasCheckoutEvidence ? Math.min(0.74, uncausedConfidence) : uncausedConfidence;
-
-  const deployAt = citationTimeMatching(run, 'bad-deploy', 'deploy activation') ?? '2026-12-10T13:58:11Z';
-  const leakAt = citationTimeMatching(run, 'bad-deploy', 'connection_release=skipped') ?? '2026-12-10T14:02:00Z';
-  const poolAt = citationTimeMatching(run, 'database-saturation', 'pg_pool_exhausted') ?? '2026-12-10T14:05:00Z';
-  const checkoutAt = citationTimeMatching(run, 'database-saturation', 'status=502') ?? '2026-12-10T14:07:00Z';
-
-  const timeline = [
-    {
-      at: deployAt,
-      title: 'Payments canary enables SETTLEMENT_V2',
-      detail: 'Deploy notes and runtime logs agree that v2.18.0 started a 25% canary with the new settlement path enabled.',
-      citationIds: citationIdsMatching(run, 'bad-deploy', ['payments-service v2.18.0', 'deploy activation'], 2),
-    },
-    {
-      at: leakAt,
-      title: 'Settlement-v2 skips connection release',
-      detail: 'The first idempotency-hit path appears with connection_release=skipped.',
-      citationIds: citationIdsMatching(run, 'bad-deploy', ['connection_release=skipped'], 1),
-    },
-    {
-      at: poolAt,
-      title: 'Postgres pool reaches exhaustion',
-      detail: 'payments-service logs pg_pool_exhausted while metrics corroborate 198–199 of 200 connections with waiting clients.',
-      citationIds: citationIdsMatching(run, 'database-saturation', ['pg_pool_exhausted', '199,200'], 2),
-    },
-    {
-      at: checkoutAt,
-      title: 'Checkout 5xx becomes user-visible',
-      detail: 'Gateway and checkout logs show upstream payments timeouts turning into 502 responses.',
-      citationIds: citationIdsMatching(
-        run,
-        'database-saturation',
-        ['status=502', 'upstream_timeout'],
-        2,
-      ),
-    },
-  ].filter((event) => event.citationIds.length > 0);
-
-  const deterministicReport: IncidentReport = {
-    rootCause: causalChainConfirmed
-      ? hasCheckoutEvidence
-        ? 'payments-service v2.18.0 enabled SETTLEMENT_V2 at 13:58 UTC; the new idempotent settlement path skipped releasing Postgres connections, exhausting the pool and causing checkout 5xx responses by 14:07 UTC.'
-        : 'payments-service v2.18.0 enabled SETTLEMENT_V2 at 13:58 UTC and the settlement path skipped releasing Postgres connections, exhausting the pool; the retrieved evidence does not independently prove the user-visible checkout impact.'
-      : hasDeployEvidence
-        ? 'A payments deployment is present, but the evidence bundle does not prove the full connection-leak causal chain; treat the deploy as a high-priority suspect rather than confirmed root cause.'
-        : 'Inconclusive: the evidence bundle does not contain enough deploy and connection-saturation evidence to prove a root cause.',
-    confidence,
-    summary: causalChainConfirmed
-      ? hasCheckoutEvidence
-        ? `The strongest evidence-backed causal chain is deploy → feature flag → connection leak → Postgres pool exhaustion → payments timeouts → checkout 5xx. Database saturation is real evidence, but it is the mechanism rather than the initiating cause. ${cacheAssessed && providerAssessed ? 'Redis and provider anomalies are isolated red herrings.' : 'Alternative-hypothesis exclusions are limited because at least one Redis/provider search did not conclude.'}`
-        : `The retrieved evidence proves deploy → feature flag → connection leak → Postgres pool exhaustion, but it does not prove the downstream checkout impact; the report therefore stops before claiming user-visible causation. ${cacheAssessed && providerAssessed ? 'Redis and provider anomalies are isolated red herrings.' : 'Alternative-hypothesis exclusions are limited because at least one Redis/provider search did not conclude.'}`
-      : 'The agents could not prove the full causal chain from the available citations. The report therefore stays conservative instead of inventing a root cause.',
-    timeline,
-    remediation: causalChainConfirmed
-      ? [
-          {
-            order: 1,
-            title: 'Disable SETTLEMENT_V2 or roll back payments-service',
-            detail: 'Use the documented rollback to v2.17.4; no schema migration is required.',
-          },
-          {
-            order: 2,
-            title: 'Drain settlement workers',
-            detail: 'Restart or drain workers so borrowed Postgres connections are released safely.',
-          },
-          {
-            order: 3,
-            title: 'Verify recovery on the two causal metrics',
-            detail: 'Confirm active_connections falls below 120, waiting_clients returns to zero, and checkout 5xx stays down for ten minutes.',
-          },
-          {
-            order: 4,
-            title: 'Add the regression guard',
-            detail: 'Cover idempotency-hit settlement paths with a connection-release test and alert before pool utilization crosses 80%.',
-          },
-        ]
-      : [
-          {
-            order: 1,
-            title: 'Preserve the evidence bundle',
-            detail: 'Checkpoint the current state before collecting more evidence or attempting mitigation.',
-          },
-          {
-            order: 2,
-            title: 'Collect the missing causal evidence',
-            detail: 'Add deploy, service, database and user-visible failure evidence before declaring a root cause.',
-          },
-        ],
-    caveats: [],
-  };
-  const adapterCaveat =
-    run.adapterMode === 'mock'
-      ? 'Mock mode performs real local file searches and citations; checkpoint/branch/diff rows are simulated in this mode. The separate first live Archil smoke verified the real operations.'
-      : 'Archil mode uses real disk object writes, parallel grep, checkpoints, branch artifact mirrors and root checkpoint diff; grep searches read the root evidence because the Archil grep API has no branch selector.';
-  const reconcilerCaveat =
-    reconcilerMode === 'gemini'
-      ? 'Gemini structured causal verdict agreed with the evidence-backed chain and its citations cover deploy, leak, pool-exhaustion, and checkout-impact evidence in time order; deterministic evidence rules render the published causal facts and remediation. Model free text is not published or treated as independent proof.'
-      : reconcilerMode === 'gemini-fallback'
-        ? 'Gemini validation was unavailable or returned ungrounded output, so this report uses the deterministic evidence-rule fallback.'
-        : 'The v1 reconciler is deterministic evidence-rule logic: confidence, causal selection and timeline citations are derived from the search results.';
-  return {
-    rootCause: deterministicReport.rootCause,
-    confidence: deterministicReport.confidence,
-    summary: deterministicReport.summary,
-    timeline: deterministicReport.timeline,
-    remediation: deterministicReport.remediation,
-    caveats: [...new Set([
-      'This v1 run uses a synthetic incident fixture; it contains no production or customer data.',
-      ...(run.hypotheses.some((hypothesis) => hypothesis.status === 'failed')
-        ? ['At least one hypothesis agent degraded during search; unaffected agents still completed and the report is based only on evidence that was actually retrieved.']
-        : []),
-      adapterCaveat,
-      reconcilerCaveat,
-    ])],
-  };
+  return timelineCoversCausalStages(report, citationIndex, selected);
 }
