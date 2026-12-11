@@ -1,0 +1,59 @@
+/**
+ * Design tokens — pre-wired from the base design (DESIGN-goc.md).
+ * Light, warm, calm: warm-paper background, warm near-black text, one muted
+ * moss-green accent used sparingly (~10% of area), shades of one family for
+ * everything else. See DESIGN.md for why these values were chosen.
+ */
+
+:root {
+  /* colour */
+  --color-bg: #f7f4ed; /* warm paper, measured reference range */
+  --color-surface: #fffdf7; /* flat cards, one step lighter than bg */
+  --color-surface-2: #efeae0; /* secondary surfaces, same warmth */
+  --color-border: #e4ded0; /* warm grey leaning to the background */
+  --color-text: #1a1a17; /* warm near-black, 4.5:1+ on bg */
+  --color-text-2: #5e5d59; /* same-tone grey */
+  --color-text-3: #898781; /* faint grey for meta */
+  --color-accent: #1f4634; /* moss green — the one accent */
+  --color-accent-strong: #173626; /* accent pressed/hover */
+  --color-on-accent: #f4f1e9; /* ivory text on accent buttons (~9:1) */
+  --color-accent-soft: #e7efe9; /* pale same-family fill for labels/pills */
+  --color-danger: #a64833; /* muted red, only for real errors */
+  --color-focus: #1f4634;
+
+  /* type — one family with full Vietnamese support; system stack keeps the
+     template offline-friendly, Inter first when available */
+  --font-family:
+    'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 20px;
+  --text-xl: 28px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+
+  /* spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* shape — large-radius flat cards */
+  --radius-card: 20px;
+  --radius-control: 12px;
+  --radius-sm: 8px;
+  --radius-pill: 999px;
+  --shadow-card:
+    0 1px 2px rgb(26 26 23 / 0.05),
+    0 12px 32px rgb(26 26 23 / 0.07);
+
+  /* motion — quick feedback to what the user does, never decoration */
+  --motion-fast: 120ms ease;
+  --motion-med: 180ms ease;
+}

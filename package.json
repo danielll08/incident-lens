@@ -1,0 +1,36 @@
+{
+  "name": "incident-lens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Incident Lens: parallel evidence agents that reconstruct incident root-cause timelines, built for the Archil Holiday Hackathon.",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "dev": "node --import tsx scripts/dev.ts",
+    "build": "tsc -p tsconfig.server.json && vite build",
+    "start": "node dist/server/start.js",
+    "test": "node --import tsx scripts/test.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.client.json && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.test.json",
+    "seed": "node --import tsx scripts/seed.ts",
+    "archil:cleanup": "node --import tsx scripts/archil-cleanup.ts",
+    "capture:run": "node --import tsx scripts/capture-run-evidence.ts",
+    "archil:preflight": "node --import tsx scripts/archil-preflight.ts",
+    "archil:verify": "node --import tsx scripts/archil-verify.ts"
+  },
+  "dependencies": {
+    "disk": "1.19.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}

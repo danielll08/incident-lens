@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": [
+      "node"
+    ],
+    "rootDir": ".",
+    "outDir": ".tmp/test-dist",
+    "noEmit": false
+  },
+  "include": [
+    "tests",
+    "scripts",
+    "src/server",
+    "src/shared"
+  ]
+}
