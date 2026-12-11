@@ -1,0 +1,1362 @@
+{
+  "capturedAt": "2026-12-11T02:04:42.374Z",
+  "sourceCommit": "1a3be2d2aec3b1c9890c6ff66401ec6337d2ff6a",
+  "apiOrigin": "http://127.0.0.1:4215",
+  "note": "Local API capture. Contains synthetic incident data and no provider credentials.",
+  "health": {
+    "ok": true,
+    "version": 1,
+    "adapterMode": "archil"
+  },
+  "incident": {
+    "incident": {
+      "id": "INC-4711",
+      "title": "Checkout payments timing out after payments canary rollout",
+      "severity": "SEV-2",
+      "startedAt": "2026-12-10T14:07:00Z",
+      "summary": "Customers began seeing checkout failures at 14:07 UTC. Logs, deploy notes, metrics, and traces are bundled locally for a synthetic incident investigation.",
+      "services": [
+        "api-gateway",
+        "checkout-service",
+        "payments-service",
+        "postgres",
+        "redis"
+      ],
+      "checkout5xxPeakRate": 0.39,
+      "evidenceFiles": [
+        {
+          "path": "deploy/deploy-notes.md",
+          "bytes": 1475,
+          "kind": "deploy"
+        },
+        {
+          "path": "runbooks/payments-rollback.md",
+          "bytes": 1337,
+          "kind": "runbook"
+        },
+        {
+          "path": "logs/api-gateway.log",
+          "bytes": 18748,
+          "kind": "log"
+        },
+        {
+          "path": "logs/checkout-service.log",
+          "bytes": 16738,
+          "kind": "log"
+        },
+        {
+          "path": "logs/payments-service.log",
+          "bytes": 22756,
+          "kind": "log"
+        },
+        {
+          "path": "logs/redis.log",
+          "bytes": 5719,
+          "kind": "log"
+        },
+        {
+          "path": "metrics/postgres-connections.csv",
+          "bytes": 1014,
+          "kind": "metric"
+        },
+        {
+          "path": "metrics/checkout-errors.csv",
+          "bytes": 929,
+          "kind": "metric"
+        },
+        {
+          "path": "metrics/redis-latency.csv",
+          "bytes": 821,
+          "kind": "metric"
+        },
+        {
+          "path": "traces/checkout-traces.jsonl",
+          "bytes": 6003,
+          "kind": "trace"
+        }
+      ],
+      "totalBytes": 75540
+    },
+    "adapterMode": "archil",
+    "adapterUsage": {
+      "toolCallsUsed": 14,
+      "toolCallCap": 19,
+      "estimatedCostUsd": 0.0007
+    },
+    "latestRun": {
+      "id": "inv-2cd7601d-5f2c-45e1-9853-47adf466b529",
+      "incidentId": "INC-4711",
+      "adapterMode": "archil",
+      "status": "complete",
+      "startedAt": "2026-12-11T02:03:42.102Z",
+      "hypotheses": [
+        {
+          "id": "bad-deploy",
+          "title": "Bad deploy or feature flag",
+          "shortTitle": "Bad deploy",
+          "question": "Did the payments rollout introduce the failure path?",
+          "status": "concluded",
+          "score": 0.88,
+          "confidenceLabel": "high",
+          "summary": "Confirmed as the initiating cause: the v2.18.0 payments canary enabled SETTLEMENT_V2 shortly before pool exhaustion, and the rollback path is documented.",
+          "citations": [
+            {
+              "id": "cite-1",
+              "hypothesisId": "bad-deploy",
+              "filePath": "deploy/deploy-notes.md",
+              "line": 6,
+              "excerpt": "- 13:58:11Z payments-service v2.18.0 canary rollout started at 25%. Operator note: enables SETTLEMENT_V2=true for the new batch settlement path.",
+              "weight": "strong",
+              "note": "Deploy notes place the payments canary and feature flag immediately before the incident."
+            },
+            {
+              "id": "cite-2",
+              "hypothesisId": "bad-deploy",
+              "filePath": "deploy/deploy-notes.md",
+              "line": 12,
+              "excerpt": "Rollback note: payments-service can be rolled back to v2.17.4 without a schema migration. SETTLEMENT_V2 can also be disabled independently.",
+              "weight": "strong",
+              "note": "Deploy notes place the payments canary and feature flag immediately before the incident."
+            },
+            {
+              "id": "cite-8",
+              "hypothesisId": "bad-deploy",
+              "filePath": "logs/payments-service.log",
+              "line": 49,
+              "excerpt": "2026-12-10T13:58:11Z INFO deploy activation received version=v2.18.0 feature_flag=SETTLEMENT_V2=true rollout=canary-25pct trace_id=tr-deploy-001",
+              "weight": "strong",
+              "note": "Runtime logs tie SETTLEMENT_V2 to a connection-release failure path.",
+              "observedAt": "2026-12-10T13:58:11Z"
+            },
+            {
+              "id": "cite-9",
+              "hypothesisId": "bad-deploy",
+              "filePath": "logs/payments-service.log",
+              "line": 71,
+              "excerpt": "2026-12-10T14:02:00Z WARN settlement-v2 idempotency-hit path=reuse-session connection_release=skipped correlation=settle-8841 trace_id=tr-leak-001",
+              "weight": "strong",
+              "note": "Runtime logs tie SETTLEMENT_V2 to a connection-release failure path.",
+              "observedAt": "2026-12-10T14:02:00Z"
+            },
+            {
+              "id": "cite-10",
+              "hypothesisId": "bad-deploy",
+              "filePath": "logs/payments-service.log",
+              "line": 77,
+              "excerpt": "2026-12-10T14:02:47Z WARN settlement-v2 idempotency-hit path=reuse-session connection_release=skipped correlation=settle-8896 trace_id=tr-leak-004",
+              "weight": "strong",
+              "note": "Runtime logs tie SETTLEMENT_V2 to a connection-release failure path.",
+              "observedAt": "2026-12-10T14:02:47Z"
+            },
+            {
+              "id": "cite-16",
+              "hypothesisId": "bad-deploy",
+              "filePath": "runbooks/payments-rollback.md",
+              "line": 1,
+              "excerpt": "# Payments rollback runbook (synthetic)",
+              "weight": "moderate",
+              "note": "The runbook provides a safe rollback/disable action for this exact failure mode."
+            },
+            {
+              "id": "cite-17",
+              "hypothesisId": "bad-deploy",
+              "filePath": "runbooks/payments-rollback.md",
+              "line": 3,
+              "excerpt": "1. Disable feature flag SETTLEMENT_V2 or roll back payments-service to v2.17.4.",
+              "weight": "moderate",
+              "note": "The runbook provides a safe rollback/disable action for this exact failure mode."
+            }
+          ],
+          "searchesTotal": 3,
+          "searchesCompleted": 3,
+          "startedAt": "2026-12-11T02:03:43.759Z",
+          "concludedAt": "2026-12-11T02:03:46.778Z"
+        },
+        {
+          "id": "database-saturation",
+          "title": "Database connection saturation",
+          "shortTitle": "Database saturation",
+          "question": "Is Postgres pool exhaustion the cause or the mechanism?",
+          "status": "concluded",
+          "score": 0.7699999999999999,
+          "confidenceLabel": "high",
+          "summary": "Confirmed as the failure mechanism, not the initiating cause: Postgres connections saturated after the settlement-v2 path appeared.",
+          "citations": [
+            {
+              "id": "cite-5",
+              "hypothesisId": "database-saturation",
+              "filePath": "logs/payments-service.log",
+              "line": 84,
+              "excerpt": "2026-12-10T14:04:00Z ERROR connection checkout timeout after 5000ms query=insert_settlement_intent pool=primary trace_id=tr-leak-002",
+              "weight": "strong",
+              "note": "Payments logs show the pool exhausting and checkout timeouts directly.",
+              "observedAt": "2026-12-10T14:04:00Z"
+            },
+            {
+              "id": "cite-6",
+              "hypothesisId": "database-saturation",
+              "filePath": "logs/payments-service.log",
+              "line": 90,
+              "excerpt": "2026-12-10T14:05:00Z ERROR pg_pool_exhausted active_connections=198 max_connections=200 waiting_clients=37 service=payments-service trace_id=tr-leak-003",
+              "weight": "strong",
+              "note": "Payments logs show the pool exhausting and checkout timeouts directly.",
+              "observedAt": "2026-12-10T14:05:00Z"
+            },
+            {
+              "id": "cite-12",
+              "hypothesisId": "database-saturation",
+              "filePath": "metrics/postgres-connections.csv",
+              "line": 18,
+              "excerpt": "2026-12-10T14:06:00Z,199,200,42",
+              "weight": "strong",
+              "note": "Postgres metrics corroborate near-total pool saturation.",
+              "observedAt": "2026-12-10T14:06:00Z"
+            },
+            {
+              "id": "cite-13",
+              "hypothesisId": "database-saturation",
+              "filePath": "metrics/postgres-connections.csv",
+              "line": 19,
+              "excerpt": "2026-12-10T14:07:00Z,199,200,44",
+              "weight": "strong",
+              "note": "Postgres metrics corroborate near-total pool saturation.",
+              "observedAt": "2026-12-10T14:07:00Z"
+            },
+            {
+              "id": "cite-14",
+              "hypothesisId": "database-saturation",
+              "filePath": "metrics/postgres-connections.csv",
+              "line": 20,
+              "excerpt": "2026-12-10T14:08:00Z,199,200,48",
+              "weight": "strong",
+              "note": "Postgres metrics corroborate near-total pool saturation.",
+              "observedAt": "2026-12-10T14:08:00Z"
+            },
+            {
+              "id": "cite-18",
+              "hypothesisId": "database-saturation",
+              "filePath": "traces/checkout-traces.jsonl",
+              "line": 10,
+              "excerpt": "{\"trace_id\":\"tr-inc-001\",\"at\":\"2026-12-10T14:07:00Z\",\"route\":\"/api/checkout\",\"status\":502,\"spans\":[{\"service\":\"api-gateway\",\"duration_ms\":5010},{\"service\":\"checkout-service\",\"duration_ms\":5004},{\"service\":\"payments-service\",\"operation\":\"…",
+              "weight": "moderate",
+              "note": "Distributed traces place latency inside the payments settlement span.",
+              "observedAt": "2026-12-10T14:07:00Z"
+            },
+            {
+              "id": "cite-19",
+              "hypothesisId": "database-saturation",
+              "filePath": "traces/checkout-traces.jsonl",
+              "line": 11,
+              "excerpt": "{\"trace_id\":\"tr-inc-002\",\"at\":\"2026-12-10T14:08:00Z\",\"route\":\"/api/checkout\",\"status\":502,\"spans\":[{\"service\":\"api-gateway\",\"duration_ms\":5010},{\"service\":\"checkout-service\",\"duration_ms\":5004},{\"service\":\"payments-service\",\"operation\":\"…",
+              "weight": "moderate",
+              "note": "Distributed traces place latency inside the payments settlement span.",
+              "observedAt": "2026-12-10T14:08:00Z"
+            },
+            {
+              "id": "cite-20",
+              "hypothesisId": "database-saturation",
+              "filePath": "traces/checkout-traces.jsonl",
+              "line": 12,
+              "excerpt": "{\"trace_id\":\"tr-inc-003\",\"at\":\"2026-12-10T14:09:00Z\",\"route\":\"/api/checkout\",\"status\":502,\"spans\":[{\"service\":\"api-gateway\",\"duration_ms\":5010},{\"service\":\"checkout-service\",\"duration_ms\":5004},{\"service\":\"payments-service\",\"operation\":\"…",
+              "weight": "moderate",
+              "note": "Distributed traces place latency inside the payments settlement span.",
+              "observedAt": "2026-12-10T14:09:00Z"
+            },
+            {
+              "id": "cite-21",
+              "hypothesisId": "database-saturation",
+              "filePath": "logs/api-gateway.log",
+              "line": 86,
+              "excerpt": "2026-12-10T14:07:00Z ERROR route=/api/checkout status=502 upstream=checkout-service upstream_error=payments_timeout duration_ms=5010 trace_id=tr-inc-001",
+              "weight": "moderate",
+              "note": "Gateway logs show when payments timeouts become user-visible checkout 5xx responses.",
+              "observedAt": "2026-12-10T14:07:00Z"
+            },
+            {
+              "id": "cite-22",
+              "hypothesisId": "database-saturation",
+              "filePath": "logs/api-gateway.log",
+              "line": 91,
+              "excerpt": "2026-12-10T14:08:00Z ERROR route=/api/checkout status=502 upstream=checkout-service upstream_error=payments_timeout duration_ms=5010 trace_id=tr-inc-002",
+              "weight": "moderate",
+              "note": "Gateway logs show when payments timeouts become user-visible checkout 5xx responses.",
+              "observedAt": "2026-12-10T14:08:00Z"
+            },
+            {
+              "id": "cite-23",
+              "hypothesisId": "database-saturation",
+              "filePath": "logs/api-gateway.log",
+              "line": 96,
+              "excerpt": "2026-12-10T14:09:00Z ERROR route=/api/checkout status=502 upstream=checkout-service upstream_error=payments_timeout duration_ms=5010 trace_id=tr-inc-003",
+              "weight": "moderate",
+              "note": "Gateway logs show when payments timeouts become user-visible checkout 5xx responses.",
+              "observedAt": "2026-12-10T14:09:00Z"
+            },
+            {
+              "id": "cite-24",
+              "hypothesisId": "database-saturation",
+              "filePath": "logs/checkout-service.log",
+              "line": 75,
+              "excerpt": "2026-12-10T14:07:00Z ERROR checkout orchestration failed dependency=payments-service operation=/settlement/intents error=upstream_timeout duration_ms=5004 trace_id=tr-inc-001",
+              "weight": "moderate",
+              "note": "Checkout logs tie the user-visible failure back to the payments dependency.",
+              "observedAt": "2026-12-10T14:07:00Z"
+            },
+            {
+              "id": "cite-25",
+              "hypothesisId": "database-saturation",
+              "filePath": "logs/checkout-service.log",
+              "line": 79,
+              "excerpt": "2026-12-10T14:08:00Z ERROR checkout orchestration failed dependency=payments-service operation=/settlement/intents error=upstream_timeout duration_ms=5004 trace_id=tr-inc-002",
+              "weight": "moderate",
+              "note": "Checkout logs tie the user-visible failure back to the payments dependency.",
+              "observedAt": "2026-12-10T14:08:00Z"
+            },
+            {
+              "id": "cite-26",
+              "hypothesisId": "database-saturation",
+              "filePath": "logs/checkout-service.log",
+              "line": 84,
+              "excerpt": "2026-12-10T14:09:00Z ERROR checkout orchestration failed dependency=payments-service operation=/settlement/intents error=upstream_timeout duration_ms=5004 trace_id=tr-inc-003",
+              "weight": "moderate",
+              "note": "Checkout logs tie the user-visible failure back to the payments dependency.",
+              "observedAt": "2026-12-10T14:09:00Z"
+            }
+          ],
+          "searchesTotal": 5,
+          "searchesCompleted": 5,
+          "startedAt": "2026-12-11T02:03:43.759Z",
+          "concludedAt": "2026-12-11T02:03:48.417Z",
+          "rejectedReason": "Rejected as root cause because saturation starts after the payments rollout; it is the mechanism downstream of the bad deploy."
+        },
+        {
+          "id": "cache-failure",
+          "title": "Cache or Redis failure",
+          "shortTitle": "Cache failure",
+          "question": "Did cache latency cascade into checkout failures?",
+          "status": "concluded",
+          "score": 0.21000000000000002,
+          "confidenceLabel": "low",
+          "summary": "Cache evidence exists but looks isolated and self-recovered.",
+          "citations": [
+            {
+              "id": "cite-3",
+              "hypothesisId": "cache-failure",
+              "filePath": "logs/redis.log",
+              "line": 31,
+              "excerpt": "2026-12-10T14:05:00Z WARN cache eviction burst namespace=session-preview evicted_keys=1842 latency_p95_ms=38 recovered=true",
+              "weight": "weak",
+              "note": "Redis noise exists, but the recovery line weakens it as a root cause.",
+              "observedAt": "2026-12-10T14:05:00Z"
+            },
+            {
+              "id": "cite-4",
+              "hypothesisId": "cache-failure",
+              "filePath": "logs/redis.log",
+              "line": 33,
+              "excerpt": "2026-12-10T14:06:00Z INFO cache latency recovered namespace=session-preview latency_p95_ms=4 evicted_keys=0",
+              "weight": "weak",
+              "note": "Redis noise exists, but the recovery line weakens it as a root cause.",
+              "observedAt": "2026-12-10T14:06:00Z"
+            },
+            {
+              "id": "cite-15",
+              "hypothesisId": "cache-failure",
+              "filePath": "metrics/redis-latency.csv",
+              "line": 17,
+              "excerpt": "2026-12-10T14:05:00Z,38,1842",
+              "weight": "weak",
+              "note": "The Redis latency spike is narrow rather than sustained.",
+              "observedAt": "2026-12-10T14:05:00Z"
+            }
+          ],
+          "searchesTotal": 2,
+          "searchesCompleted": 2,
+          "startedAt": "2026-12-11T02:03:43.759Z",
+          "concludedAt": "2026-12-11T02:03:46.669Z",
+          "rejectedReason": "Rejected: Redis had a brief eviction burst but recovered before the sustained checkout failure and does not explain Postgres pool exhaustion."
+        },
+        {
+          "id": "provider-failure",
+          "title": "Downstream payment provider failure",
+          "shortTitle": "Provider failure",
+          "question": "Is the payment provider timing out underneath us?",
+          "status": "concluded",
+          "score": 0.19,
+          "confidenceLabel": "low",
+          "summary": "Only an isolated provider timeout appears; there is no sustained provider failure pattern.",
+          "citations": [
+            {
+              "id": "cite-7",
+              "hypothesisId": "provider-failure",
+              "filePath": "logs/payments-service.log",
+              "line": 98,
+              "excerpt": "2026-12-10T14:06:00Z WARN downstream provider timeout isolated=true duration_ms=220 recovered=true trace_id=tr-provider-001",
+              "weight": "weak",
+              "note": "A provider timeout exists but is explicitly isolated and recovered.",
+              "observedAt": "2026-12-10T14:06:00Z"
+            },
+            {
+              "id": "cite-11",
+              "hypothesisId": "provider-failure",
+              "filePath": "deploy/deploy-notes.md",
+              "line": 9,
+              "excerpt": "- 14:09:10Z provider status page checked manually: no broad Stripe outage posted.",
+              "weight": "weak",
+              "note": "Deploy notes say no broad provider outage was posted."
+            }
+          ],
+          "searchesTotal": 2,
+          "searchesCompleted": 2,
+          "startedAt": "2026-12-11T02:03:43.759Z",
+          "concludedAt": "2026-12-11T02:03:46.246Z",
+          "rejectedReason": "Rejected: the only provider timeout is isolated and recovers, while repeated failures are connection checkout timeouts inside payments-service."
+        }
+      ],
+      "operations": [
+        {
+          "id": "op-1",
+          "kind": "write_bundle",
+          "label": "Load evidence bundle",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0,
+          "startedAt": "2026-12-11T02:03:42.103Z",
+          "completedAt": "2026-12-11T02:03:42.103Z",
+          "details": "Evidence bundle written to an Archil disk through object writes."
+        },
+        {
+          "id": "op-2",
+          "kind": "checkpoint",
+          "label": "Checkpoint pristine evidence",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:42.103Z",
+          "details": "Archil checkpoint cp-base-9853-47adf466b529 committed before fan-out.",
+          "completedAt": "2026-12-11T02:03:43.759Z"
+        },
+        {
+          "id": "op-3",
+          "kind": "branch",
+          "label": "Branch workspace: Bad deploy",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0,
+          "startedAt": "2026-12-11T02:03:42.103Z",
+          "details": "Archil branch hyp-bad-deploy-9853-47adf466b529 created from the pristine checkpoint.",
+          "completedAt": "2026-12-11T02:03:43.759Z"
+        },
+        {
+          "id": "op-4",
+          "kind": "branch",
+          "label": "Branch workspace: Database saturation",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0,
+          "startedAt": "2026-12-11T02:03:42.103Z",
+          "details": "Archil branch hyp-database-saturation-9853-47adf466b529 created from the pristine checkpoint.",
+          "completedAt": "2026-12-11T02:03:43.759Z"
+        },
+        {
+          "id": "op-5",
+          "kind": "branch",
+          "label": "Branch workspace: Cache failure",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0,
+          "startedAt": "2026-12-11T02:03:42.103Z",
+          "details": "Archil branch hyp-cache-failure-9853-47adf466b529 created from the pristine checkpoint.",
+          "completedAt": "2026-12-11T02:03:43.759Z"
+        },
+        {
+          "id": "op-6",
+          "kind": "branch",
+          "label": "Branch workspace: Provider failure",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0,
+          "startedAt": "2026-12-11T02:03:42.103Z",
+          "details": "Archil branch hyp-provider-failure-9853-47adf466b529 created from the pristine checkpoint.",
+          "completedAt": "2026-12-11T02:03:43.759Z"
+        },
+        {
+          "id": "op-7",
+          "kind": "grep",
+          "label": "Bad deploy: Deploy notes place the payments canary and feature flag immediately before the incident.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:44.259Z",
+          "details": "2 matching line(s).",
+          "completedAt": "2026-12-11T02:03:44.941Z"
+        },
+        {
+          "id": "op-8",
+          "kind": "grep",
+          "label": "Database saturation: Payments logs show the pool exhausting and checkout timeouts directly.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:44.439Z",
+          "details": "2 matching line(s).",
+          "completedAt": "2026-12-11T02:03:45.129Z"
+        },
+        {
+          "id": "op-9",
+          "kind": "grep",
+          "label": "Cache failure: Redis noise exists, but the recovery line weakens it as a root cause.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:44.619Z",
+          "details": "2 matching line(s).",
+          "completedAt": "2026-12-11T02:03:45.122Z"
+        },
+        {
+          "id": "op-10",
+          "kind": "grep",
+          "label": "Provider failure: A provider timeout exists but is explicitly isolated and recovered.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:44.799Z",
+          "details": "1 matching line(s).",
+          "completedAt": "2026-12-11T02:03:45.131Z"
+        },
+        {
+          "id": "op-11",
+          "kind": "grep",
+          "label": "Bad deploy: Runtime logs tie SETTLEMENT_V2 to a connection-release failure path.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:45.362Z",
+          "details": "3 matching line(s).",
+          "completedAt": "2026-12-11T02:03:45.657Z"
+        },
+        {
+          "id": "op-12",
+          "kind": "grep",
+          "label": "Cache failure: The Redis latency spike is narrow rather than sustained.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:45.543Z",
+          "details": "1 matching line(s).",
+          "completedAt": "2026-12-11T02:03:46.249Z"
+        },
+        {
+          "id": "op-13",
+          "kind": "grep",
+          "label": "Database saturation: Postgres metrics corroborate near-total pool saturation.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:45.549Z",
+          "details": "4 matching line(s).",
+          "completedAt": "2026-12-11T02:03:45.851Z"
+        },
+        {
+          "id": "op-14",
+          "kind": "grep",
+          "label": "Provider failure: Deploy notes say no broad provider outage was posted.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:45.551Z",
+          "details": "1 matching line(s).",
+          "completedAt": "2026-12-11T02:03:45.826Z"
+        },
+        {
+          "id": "op-15",
+          "kind": "grep",
+          "label": "Bad deploy: The runbook provides a safe rollback/disable action for this exact failure mode.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:46.077Z",
+          "details": "2 matching line(s).",
+          "completedAt": "2026-12-11T02:03:46.357Z"
+        },
+        {
+          "id": "op-16",
+          "kind": "grep",
+          "label": "Database saturation: Distributed traces place latency inside the payments settlement span.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:46.271Z",
+          "details": "4 matching line(s).",
+          "completedAt": "2026-12-11T02:03:46.578Z"
+        },
+        {
+          "id": "op-17",
+          "kind": "grep",
+          "label": "Database saturation: Gateway logs show when payments timeouts become user-visible checkout 5xx responses.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:46.999Z",
+          "details": "4 matching line(s).",
+          "completedAt": "2026-12-11T02:03:47.289Z"
+        },
+        {
+          "id": "op-18",
+          "kind": "grep",
+          "label": "Database saturation: Checkout logs tie the user-visible failure back to the payments dependency.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:47.709Z",
+          "details": "4 matching line(s).",
+          "completedAt": "2026-12-11T02:03:47.996Z"
+        },
+        {
+          "id": "op-19",
+          "kind": "synthesize",
+          "label": "Lead agent reconciles hypotheses",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0,
+          "startedAt": "2026-12-11T02:03:48.417Z",
+          "details": "Gemini structured causal verdict agreed with the evidence chain; deterministic evidence rules assembled the report.",
+          "completedAt": "2026-12-11T02:03:52.551Z"
+        },
+        {
+          "id": "op-20",
+          "kind": "checkpoint",
+          "label": "Checkpoint investigation artifacts",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:52.551Z",
+          "details": "Archil checkpoint cp-final-9853-47adf466b529 committed after artifact writes.",
+          "completedAt": "2026-12-11T02:03:55.437Z"
+        },
+        {
+          "id": "op-21",
+          "kind": "diff",
+          "label": "Read root checkpoint diff",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0,
+          "startedAt": "2026-12-11T02:03:52.551Z",
+          "details": "Archil checkpoint diff found 7 changed path(s): investigations, investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529, investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/bad-deploy.json, investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/cache-failure.json Branch artifact mirrors written: 4/4.",
+          "completedAt": "2026-12-11T02:03:55.437Z"
+        }
+      ],
+      "report": {
+        "rootCause": "payments-service v2.18.0 enabled SETTLEMENT_V2 at 13:58 UTC; the new idempotent settlement path skipped releasing Postgres connections, exhausting the pool and causing checkout 5xx responses by 14:07 UTC.",
+        "confidence": 0.9086,
+        "summary": "The strongest evidence-backed causal chain is deploy → feature flag → connection leak → Postgres pool exhaustion → payments timeouts → checkout 5xx. Database saturation is real evidence, but it is the mechanism rather than the initiating cause. Redis and provider anomalies are isolated red herrings.",
+        "timeline": [
+          {
+            "at": "2026-12-10T13:58:11Z",
+            "title": "Payments canary enables SETTLEMENT_V2",
+            "detail": "Deploy notes and runtime logs agree that v2.18.0 started a 25% canary with the new settlement path enabled.",
+            "citationIds": [
+              "cite-1",
+              "cite-8"
+            ]
+          },
+          {
+            "at": "2026-12-10T14:02:00Z",
+            "title": "Settlement-v2 skips connection release",
+            "detail": "The first idempotency-hit path appears with connection_release=skipped.",
+            "citationIds": [
+              "cite-9"
+            ]
+          },
+          {
+            "at": "2026-12-10T14:05:00Z",
+            "title": "Postgres pool reaches exhaustion",
+            "detail": "payments-service logs pg_pool_exhausted while metrics corroborate 198–199 of 200 connections with waiting clients.",
+            "citationIds": [
+              "cite-6",
+              "cite-12"
+            ]
+          },
+          {
+            "at": "2026-12-10T14:07:00Z",
+            "title": "Checkout 5xx becomes user-visible",
+            "detail": "Gateway and checkout logs show upstream payments timeouts turning into 502 responses.",
+            "citationIds": [
+              "cite-21",
+              "cite-24"
+            ]
+          }
+        ],
+        "remediation": [
+          {
+            "order": 1,
+            "title": "Disable SETTLEMENT_V2 or roll back payments-service",
+            "detail": "Use the documented rollback to v2.17.4; no schema migration is required."
+          },
+          {
+            "order": 2,
+            "title": "Drain settlement workers",
+            "detail": "Restart or drain workers so borrowed Postgres connections are released safely."
+          },
+          {
+            "order": 3,
+            "title": "Verify recovery on the two causal metrics",
+            "detail": "Confirm active_connections falls below 120, waiting_clients returns to zero, and checkout 5xx stays down for ten minutes."
+          },
+          {
+            "order": 4,
+            "title": "Add the regression guard",
+            "detail": "Cover idempotency-hit settlement paths with a connection-release test and alert before pool utilization crosses 80%."
+          }
+        ],
+        "caveats": [
+          "This v1 run uses a synthetic incident fixture; it contains no production or customer data.",
+          "Archil mode uses real disk object writes, parallel grep, checkpoints, branch artifact mirrors and root checkpoint diff; grep searches read the root evidence because the Archil grep API has no branch selector.",
+          "Gemini structured causal verdict agreed with the evidence-backed chain and its citations cover deploy, leak, pool-exhaustion, and checkout-impact evidence in time order; deterministic evidence rules render the published causal facts and remediation. Model free text is not published or treated as independent proof."
+        ]
+      },
+      "completedAt": "2026-12-11T02:03:55.437Z"
+    }
+  },
+  "latest": {
+    "run": {
+      "id": "inv-2cd7601d-5f2c-45e1-9853-47adf466b529",
+      "incidentId": "INC-4711",
+      "adapterMode": "archil",
+      "status": "complete",
+      "startedAt": "2026-12-11T02:03:42.102Z",
+      "hypotheses": [
+        {
+          "id": "bad-deploy",
+          "title": "Bad deploy or feature flag",
+          "shortTitle": "Bad deploy",
+          "question": "Did the payments rollout introduce the failure path?",
+          "status": "concluded",
+          "score": 0.88,
+          "confidenceLabel": "high",
+          "summary": "Confirmed as the initiating cause: the v2.18.0 payments canary enabled SETTLEMENT_V2 shortly before pool exhaustion, and the rollback path is documented.",
+          "citations": [
+            {
+              "id": "cite-1",
+              "hypothesisId": "bad-deploy",
+              "filePath": "deploy/deploy-notes.md",
+              "line": 6,
+              "excerpt": "- 13:58:11Z payments-service v2.18.0 canary rollout started at 25%. Operator note: enables SETTLEMENT_V2=true for the new batch settlement path.",
+              "weight": "strong",
+              "note": "Deploy notes place the payments canary and feature flag immediately before the incident."
+            },
+            {
+              "id": "cite-2",
+              "hypothesisId": "bad-deploy",
+              "filePath": "deploy/deploy-notes.md",
+              "line": 12,
+              "excerpt": "Rollback note: payments-service can be rolled back to v2.17.4 without a schema migration. SETTLEMENT_V2 can also be disabled independently.",
+              "weight": "strong",
+              "note": "Deploy notes place the payments canary and feature flag immediately before the incident."
+            },
+            {
+              "id": "cite-8",
+              "hypothesisId": "bad-deploy",
+              "filePath": "logs/payments-service.log",
+              "line": 49,
+              "excerpt": "2026-12-10T13:58:11Z INFO deploy activation received version=v2.18.0 feature_flag=SETTLEMENT_V2=true rollout=canary-25pct trace_id=tr-deploy-001",
+              "weight": "strong",
+              "note": "Runtime logs tie SETTLEMENT_V2 to a connection-release failure path.",
+              "observedAt": "2026-12-10T13:58:11Z"
+            },
+            {
+              "id": "cite-9",
+              "hypothesisId": "bad-deploy",
+              "filePath": "logs/payments-service.log",
+              "line": 71,
+              "excerpt": "2026-12-10T14:02:00Z WARN settlement-v2 idempotency-hit path=reuse-session connection_release=skipped correlation=settle-8841 trace_id=tr-leak-001",
+              "weight": "strong",
+              "note": "Runtime logs tie SETTLEMENT_V2 to a connection-release failure path.",
+              "observedAt": "2026-12-10T14:02:00Z"
+            },
+            {
+              "id": "cite-10",
+              "hypothesisId": "bad-deploy",
+              "filePath": "logs/payments-service.log",
+              "line": 77,
+              "excerpt": "2026-12-10T14:02:47Z WARN settlement-v2 idempotency-hit path=reuse-session connection_release=skipped correlation=settle-8896 trace_id=tr-leak-004",
+              "weight": "strong",
+              "note": "Runtime logs tie SETTLEMENT_V2 to a connection-release failure path.",
+              "observedAt": "2026-12-10T14:02:47Z"
+            },
+            {
+              "id": "cite-16",
+              "hypothesisId": "bad-deploy",
+              "filePath": "runbooks/payments-rollback.md",
+              "line": 1,
+              "excerpt": "# Payments rollback runbook (synthetic)",
+              "weight": "moderate",
+              "note": "The runbook provides a safe rollback/disable action for this exact failure mode."
+            },
+            {
+              "id": "cite-17",
+              "hypothesisId": "bad-deploy",
+              "filePath": "runbooks/payments-rollback.md",
+              "line": 3,
+              "excerpt": "1. Disable feature flag SETTLEMENT_V2 or roll back payments-service to v2.17.4.",
+              "weight": "moderate",
+              "note": "The runbook provides a safe rollback/disable action for this exact failure mode."
+            }
+          ],
+          "searchesTotal": 3,
+          "searchesCompleted": 3,
+          "startedAt": "2026-12-11T02:03:43.759Z",
+          "concludedAt": "2026-12-11T02:03:46.778Z"
+        },
+        {
+          "id": "database-saturation",
+          "title": "Database connection saturation",
+          "shortTitle": "Database saturation",
+          "question": "Is Postgres pool exhaustion the cause or the mechanism?",
+          "status": "concluded",
+          "score": 0.7699999999999999,
+          "confidenceLabel": "high",
+          "summary": "Confirmed as the failure mechanism, not the initiating cause: Postgres connections saturated after the settlement-v2 path appeared.",
+          "citations": [
+            {
+              "id": "cite-5",
+              "hypothesisId": "database-saturation",
+              "filePath": "logs/payments-service.log",
+              "line": 84,
+              "excerpt": "2026-12-10T14:04:00Z ERROR connection checkout timeout after 5000ms query=insert_settlement_intent pool=primary trace_id=tr-leak-002",
+              "weight": "strong",
+              "note": "Payments logs show the pool exhausting and checkout timeouts directly.",
+              "observedAt": "2026-12-10T14:04:00Z"
+            },
+            {
+              "id": "cite-6",
+              "hypothesisId": "database-saturation",
+              "filePath": "logs/payments-service.log",
+              "line": 90,
+              "excerpt": "2026-12-10T14:05:00Z ERROR pg_pool_exhausted active_connections=198 max_connections=200 waiting_clients=37 service=payments-service trace_id=tr-leak-003",
+              "weight": "strong",
+              "note": "Payments logs show the pool exhausting and checkout timeouts directly.",
+              "observedAt": "2026-12-10T14:05:00Z"
+            },
+            {
+              "id": "cite-12",
+              "hypothesisId": "database-saturation",
+              "filePath": "metrics/postgres-connections.csv",
+              "line": 18,
+              "excerpt": "2026-12-10T14:06:00Z,199,200,42",
+              "weight": "strong",
+              "note": "Postgres metrics corroborate near-total pool saturation.",
+              "observedAt": "2026-12-10T14:06:00Z"
+            },
+            {
+              "id": "cite-13",
+              "hypothesisId": "database-saturation",
+              "filePath": "metrics/postgres-connections.csv",
+              "line": 19,
+              "excerpt": "2026-12-10T14:07:00Z,199,200,44",
+              "weight": "strong",
+              "note": "Postgres metrics corroborate near-total pool saturation.",
+              "observedAt": "2026-12-10T14:07:00Z"
+            },
+            {
+              "id": "cite-14",
+              "hypothesisId": "database-saturation",
+              "filePath": "metrics/postgres-connections.csv",
+              "line": 20,
+              "excerpt": "2026-12-10T14:08:00Z,199,200,48",
+              "weight": "strong",
+              "note": "Postgres metrics corroborate near-total pool saturation.",
+              "observedAt": "2026-12-10T14:08:00Z"
+            },
+            {
+              "id": "cite-18",
+              "hypothesisId": "database-saturation",
+              "filePath": "traces/checkout-traces.jsonl",
+              "line": 10,
+              "excerpt": "{\"trace_id\":\"tr-inc-001\",\"at\":\"2026-12-10T14:07:00Z\",\"route\":\"/api/checkout\",\"status\":502,\"spans\":[{\"service\":\"api-gateway\",\"duration_ms\":5010},{\"service\":\"checkout-service\",\"duration_ms\":5004},{\"service\":\"payments-service\",\"operation\":\"…",
+              "weight": "moderate",
+              "note": "Distributed traces place latency inside the payments settlement span.",
+              "observedAt": "2026-12-10T14:07:00Z"
+            },
+            {
+              "id": "cite-19",
+              "hypothesisId": "database-saturation",
+              "filePath": "traces/checkout-traces.jsonl",
+              "line": 11,
+              "excerpt": "{\"trace_id\":\"tr-inc-002\",\"at\":\"2026-12-10T14:08:00Z\",\"route\":\"/api/checkout\",\"status\":502,\"spans\":[{\"service\":\"api-gateway\",\"duration_ms\":5010},{\"service\":\"checkout-service\",\"duration_ms\":5004},{\"service\":\"payments-service\",\"operation\":\"…",
+              "weight": "moderate",
+              "note": "Distributed traces place latency inside the payments settlement span.",
+              "observedAt": "2026-12-10T14:08:00Z"
+            },
+            {
+              "id": "cite-20",
+              "hypothesisId": "database-saturation",
+              "filePath": "traces/checkout-traces.jsonl",
+              "line": 12,
+              "excerpt": "{\"trace_id\":\"tr-inc-003\",\"at\":\"2026-12-10T14:09:00Z\",\"route\":\"/api/checkout\",\"status\":502,\"spans\":[{\"service\":\"api-gateway\",\"duration_ms\":5010},{\"service\":\"checkout-service\",\"duration_ms\":5004},{\"service\":\"payments-service\",\"operation\":\"…",
+              "weight": "moderate",
+              "note": "Distributed traces place latency inside the payments settlement span.",
+              "observedAt": "2026-12-10T14:09:00Z"
+            },
+            {
+              "id": "cite-21",
+              "hypothesisId": "database-saturation",
+              "filePath": "logs/api-gateway.log",
+              "line": 86,
+              "excerpt": "2026-12-10T14:07:00Z ERROR route=/api/checkout status=502 upstream=checkout-service upstream_error=payments_timeout duration_ms=5010 trace_id=tr-inc-001",
+              "weight": "moderate",
+              "note": "Gateway logs show when payments timeouts become user-visible checkout 5xx responses.",
+              "observedAt": "2026-12-10T14:07:00Z"
+            },
+            {
+              "id": "cite-22",
+              "hypothesisId": "database-saturation",
+              "filePath": "logs/api-gateway.log",
+              "line": 91,
+              "excerpt": "2026-12-10T14:08:00Z ERROR route=/api/checkout status=502 upstream=checkout-service upstream_error=payments_timeout duration_ms=5010 trace_id=tr-inc-002",
+              "weight": "moderate",
+              "note": "Gateway logs show when payments timeouts become user-visible checkout 5xx responses.",
+              "observedAt": "2026-12-10T14:08:00Z"
+            },
+            {
+              "id": "cite-23",
+              "hypothesisId": "database-saturation",
+              "filePath": "logs/api-gateway.log",
+              "line": 96,
+              "excerpt": "2026-12-10T14:09:00Z ERROR route=/api/checkout status=502 upstream=checkout-service upstream_error=payments_timeout duration_ms=5010 trace_id=tr-inc-003",
+              "weight": "moderate",
+              "note": "Gateway logs show when payments timeouts become user-visible checkout 5xx responses.",
+              "observedAt": "2026-12-10T14:09:00Z"
+            },
+            {
+              "id": "cite-24",
+              "hypothesisId": "database-saturation",
+              "filePath": "logs/checkout-service.log",
+              "line": 75,
+              "excerpt": "2026-12-10T14:07:00Z ERROR checkout orchestration failed dependency=payments-service operation=/settlement/intents error=upstream_timeout duration_ms=5004 trace_id=tr-inc-001",
+              "weight": "moderate",
+              "note": "Checkout logs tie the user-visible failure back to the payments dependency.",
+              "observedAt": "2026-12-10T14:07:00Z"
+            },
+            {
+              "id": "cite-25",
+              "hypothesisId": "database-saturation",
+              "filePath": "logs/checkout-service.log",
+              "line": 79,
+              "excerpt": "2026-12-10T14:08:00Z ERROR checkout orchestration failed dependency=payments-service operation=/settlement/intents error=upstream_timeout duration_ms=5004 trace_id=tr-inc-002",
+              "weight": "moderate",
+              "note": "Checkout logs tie the user-visible failure back to the payments dependency.",
+              "observedAt": "2026-12-10T14:08:00Z"
+            },
+            {
+              "id": "cite-26",
+              "hypothesisId": "database-saturation",
+              "filePath": "logs/checkout-service.log",
+              "line": 84,
+              "excerpt": "2026-12-10T14:09:00Z ERROR checkout orchestration failed dependency=payments-service operation=/settlement/intents error=upstream_timeout duration_ms=5004 trace_id=tr-inc-003",
+              "weight": "moderate",
+              "note": "Checkout logs tie the user-visible failure back to the payments dependency.",
+              "observedAt": "2026-12-10T14:09:00Z"
+            }
+          ],
+          "searchesTotal": 5,
+          "searchesCompleted": 5,
+          "startedAt": "2026-12-11T02:03:43.759Z",
+          "concludedAt": "2026-12-11T02:03:48.417Z",
+          "rejectedReason": "Rejected as root cause because saturation starts after the payments rollout; it is the mechanism downstream of the bad deploy."
+        },
+        {
+          "id": "cache-failure",
+          "title": "Cache or Redis failure",
+          "shortTitle": "Cache failure",
+          "question": "Did cache latency cascade into checkout failures?",
+          "status": "concluded",
+          "score": 0.21000000000000002,
+          "confidenceLabel": "low",
+          "summary": "Cache evidence exists but looks isolated and self-recovered.",
+          "citations": [
+            {
+              "id": "cite-3",
+              "hypothesisId": "cache-failure",
+              "filePath": "logs/redis.log",
+              "line": 31,
+              "excerpt": "2026-12-10T14:05:00Z WARN cache eviction burst namespace=session-preview evicted_keys=1842 latency_p95_ms=38 recovered=true",
+              "weight": "weak",
+              "note": "Redis noise exists, but the recovery line weakens it as a root cause.",
+              "observedAt": "2026-12-10T14:05:00Z"
+            },
+            {
+              "id": "cite-4",
+              "hypothesisId": "cache-failure",
+              "filePath": "logs/redis.log",
+              "line": 33,
+              "excerpt": "2026-12-10T14:06:00Z INFO cache latency recovered namespace=session-preview latency_p95_ms=4 evicted_keys=0",
+              "weight": "weak",
+              "note": "Redis noise exists, but the recovery line weakens it as a root cause.",
+              "observedAt": "2026-12-10T14:06:00Z"
+            },
+            {
+              "id": "cite-15",
+              "hypothesisId": "cache-failure",
+              "filePath": "metrics/redis-latency.csv",
+              "line": 17,
+              "excerpt": "2026-12-10T14:05:00Z,38,1842",
+              "weight": "weak",
+              "note": "The Redis latency spike is narrow rather than sustained.",
+              "observedAt": "2026-12-10T14:05:00Z"
+            }
+          ],
+          "searchesTotal": 2,
+          "searchesCompleted": 2,
+          "startedAt": "2026-12-11T02:03:43.759Z",
+          "concludedAt": "2026-12-11T02:03:46.669Z",
+          "rejectedReason": "Rejected: Redis had a brief eviction burst but recovered before the sustained checkout failure and does not explain Postgres pool exhaustion."
+        },
+        {
+          "id": "provider-failure",
+          "title": "Downstream payment provider failure",
+          "shortTitle": "Provider failure",
+          "question": "Is the payment provider timing out underneath us?",
+          "status": "concluded",
+          "score": 0.19,
+          "confidenceLabel": "low",
+          "summary": "Only an isolated provider timeout appears; there is no sustained provider failure pattern.",
+          "citations": [
+            {
+              "id": "cite-7",
+              "hypothesisId": "provider-failure",
+              "filePath": "logs/payments-service.log",
+              "line": 98,
+              "excerpt": "2026-12-10T14:06:00Z WARN downstream provider timeout isolated=true duration_ms=220 recovered=true trace_id=tr-provider-001",
+              "weight": "weak",
+              "note": "A provider timeout exists but is explicitly isolated and recovered.",
+              "observedAt": "2026-12-10T14:06:00Z"
+            },
+            {
+              "id": "cite-11",
+              "hypothesisId": "provider-failure",
+              "filePath": "deploy/deploy-notes.md",
+              "line": 9,
+              "excerpt": "- 14:09:10Z provider status page checked manually: no broad Stripe outage posted.",
+              "weight": "weak",
+              "note": "Deploy notes say no broad provider outage was posted."
+            }
+          ],
+          "searchesTotal": 2,
+          "searchesCompleted": 2,
+          "startedAt": "2026-12-11T02:03:43.759Z",
+          "concludedAt": "2026-12-11T02:03:46.246Z",
+          "rejectedReason": "Rejected: the only provider timeout is isolated and recovers, while repeated failures are connection checkout timeouts inside payments-service."
+        }
+      ],
+      "operations": [
+        {
+          "id": "op-1",
+          "kind": "write_bundle",
+          "label": "Load evidence bundle",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0,
+          "startedAt": "2026-12-11T02:03:42.103Z",
+          "completedAt": "2026-12-11T02:03:42.103Z",
+          "details": "Evidence bundle written to an Archil disk through object writes."
+        },
+        {
+          "id": "op-2",
+          "kind": "checkpoint",
+          "label": "Checkpoint pristine evidence",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:42.103Z",
+          "details": "Archil checkpoint cp-base-9853-47adf466b529 committed before fan-out.",
+          "completedAt": "2026-12-11T02:03:43.759Z"
+        },
+        {
+          "id": "op-3",
+          "kind": "branch",
+          "label": "Branch workspace: Bad deploy",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0,
+          "startedAt": "2026-12-11T02:03:42.103Z",
+          "details": "Archil branch hyp-bad-deploy-9853-47adf466b529 created from the pristine checkpoint.",
+          "completedAt": "2026-12-11T02:03:43.759Z"
+        },
+        {
+          "id": "op-4",
+          "kind": "branch",
+          "label": "Branch workspace: Database saturation",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0,
+          "startedAt": "2026-12-11T02:03:42.103Z",
+          "details": "Archil branch hyp-database-saturation-9853-47adf466b529 created from the pristine checkpoint.",
+          "completedAt": "2026-12-11T02:03:43.759Z"
+        },
+        {
+          "id": "op-5",
+          "kind": "branch",
+          "label": "Branch workspace: Cache failure",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0,
+          "startedAt": "2026-12-11T02:03:42.103Z",
+          "details": "Archil branch hyp-cache-failure-9853-47adf466b529 created from the pristine checkpoint.",
+          "completedAt": "2026-12-11T02:03:43.759Z"
+        },
+        {
+          "id": "op-6",
+          "kind": "branch",
+          "label": "Branch workspace: Provider failure",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0,
+          "startedAt": "2026-12-11T02:03:42.103Z",
+          "details": "Archil branch hyp-provider-failure-9853-47adf466b529 created from the pristine checkpoint.",
+          "completedAt": "2026-12-11T02:03:43.759Z"
+        },
+        {
+          "id": "op-7",
+          "kind": "grep",
+          "label": "Bad deploy: Deploy notes place the payments canary and feature flag immediately before the incident.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:44.259Z",
+          "details": "2 matching line(s).",
+          "completedAt": "2026-12-11T02:03:44.941Z"
+        },
+        {
+          "id": "op-8",
+          "kind": "grep",
+          "label": "Database saturation: Payments logs show the pool exhausting and checkout timeouts directly.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:44.439Z",
+          "details": "2 matching line(s).",
+          "completedAt": "2026-12-11T02:03:45.129Z"
+        },
+        {
+          "id": "op-9",
+          "kind": "grep",
+          "label": "Cache failure: Redis noise exists, but the recovery line weakens it as a root cause.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:44.619Z",
+          "details": "2 matching line(s).",
+          "completedAt": "2026-12-11T02:03:45.122Z"
+        },
+        {
+          "id": "op-10",
+          "kind": "grep",
+          "label": "Provider failure: A provider timeout exists but is explicitly isolated and recovered.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:44.799Z",
+          "details": "1 matching line(s).",
+          "completedAt": "2026-12-11T02:03:45.131Z"
+        },
+        {
+          "id": "op-11",
+          "kind": "grep",
+          "label": "Bad deploy: Runtime logs tie SETTLEMENT_V2 to a connection-release failure path.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:45.362Z",
+          "details": "3 matching line(s).",
+          "completedAt": "2026-12-11T02:03:45.657Z"
+        },
+        {
+          "id": "op-12",
+          "kind": "grep",
+          "label": "Cache failure: The Redis latency spike is narrow rather than sustained.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:45.543Z",
+          "details": "1 matching line(s).",
+          "completedAt": "2026-12-11T02:03:46.249Z"
+        },
+        {
+          "id": "op-13",
+          "kind": "grep",
+          "label": "Database saturation: Postgres metrics corroborate near-total pool saturation.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:45.549Z",
+          "details": "4 matching line(s).",
+          "completedAt": "2026-12-11T02:03:45.851Z"
+        },
+        {
+          "id": "op-14",
+          "kind": "grep",
+          "label": "Provider failure: Deploy notes say no broad provider outage was posted.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:45.551Z",
+          "details": "1 matching line(s).",
+          "completedAt": "2026-12-11T02:03:45.826Z"
+        },
+        {
+          "id": "op-15",
+          "kind": "grep",
+          "label": "Bad deploy: The runbook provides a safe rollback/disable action for this exact failure mode.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:46.077Z",
+          "details": "2 matching line(s).",
+          "completedAt": "2026-12-11T02:03:46.357Z"
+        },
+        {
+          "id": "op-16",
+          "kind": "grep",
+          "label": "Database saturation: Distributed traces place latency inside the payments settlement span.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:46.271Z",
+          "details": "4 matching line(s).",
+          "completedAt": "2026-12-11T02:03:46.578Z"
+        },
+        {
+          "id": "op-17",
+          "kind": "grep",
+          "label": "Database saturation: Gateway logs show when payments timeouts become user-visible checkout 5xx responses.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:46.999Z",
+          "details": "4 matching line(s).",
+          "completedAt": "2026-12-11T02:03:47.289Z"
+        },
+        {
+          "id": "op-18",
+          "kind": "grep",
+          "label": "Database saturation: Checkout logs tie the user-visible failure back to the payments dependency.",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:47.709Z",
+          "details": "4 matching line(s).",
+          "completedAt": "2026-12-11T02:03:47.996Z"
+        },
+        {
+          "id": "op-19",
+          "kind": "synthesize",
+          "label": "Lead agent reconciles hypotheses",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0,
+          "startedAt": "2026-12-11T02:03:48.417Z",
+          "details": "Gemini structured causal verdict agreed with the evidence chain; deterministic evidence rules assembled the report.",
+          "completedAt": "2026-12-11T02:03:52.551Z"
+        },
+        {
+          "id": "op-20",
+          "kind": "checkpoint",
+          "label": "Checkpoint investigation artifacts",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0.00005,
+          "startedAt": "2026-12-11T02:03:52.551Z",
+          "details": "Archil checkpoint cp-final-9853-47adf466b529 committed after artifact writes.",
+          "completedAt": "2026-12-11T02:03:55.437Z"
+        },
+        {
+          "id": "op-21",
+          "kind": "diff",
+          "label": "Read root checkpoint diff",
+          "mode": "archil",
+          "status": "complete",
+          "estimatedCostUsd": 0,
+          "startedAt": "2026-12-11T02:03:52.551Z",
+          "details": "Archil checkpoint diff found 7 changed path(s): investigations, investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529, investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/bad-deploy.json, investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/cache-failure.json Branch artifact mirrors written: 4/4.",
+          "completedAt": "2026-12-11T02:03:55.437Z"
+        }
+      ],
+      "report": {
+        "rootCause": "payments-service v2.18.0 enabled SETTLEMENT_V2 at 13:58 UTC; the new idempotent settlement path skipped releasing Postgres connections, exhausting the pool and causing checkout 5xx responses by 14:07 UTC.",
+        "confidence": 0.9086,
+        "summary": "The strongest evidence-backed causal chain is deploy → feature flag → connection leak → Postgres pool exhaustion → payments timeouts → checkout 5xx. Database saturation is real evidence, but it is the mechanism rather than the initiating cause. Redis and provider anomalies are isolated red herrings.",
+        "timeline": [
+          {
+            "at": "2026-12-10T13:58:11Z",
+            "title": "Payments canary enables SETTLEMENT_V2",
+            "detail": "Deploy notes and runtime logs agree that v2.18.0 started a 25% canary with the new settlement path enabled.",
+            "citationIds": [
+              "cite-1",
+              "cite-8"
+            ]
+          },
+          {
+            "at": "2026-12-10T14:02:00Z",
+            "title": "Settlement-v2 skips connection release",
+            "detail": "The first idempotency-hit path appears with connection_release=skipped.",
+            "citationIds": [
+              "cite-9"
+            ]
+          },
+          {
+            "at": "2026-12-10T14:05:00Z",
+            "title": "Postgres pool reaches exhaustion",
+            "detail": "payments-service logs pg_pool_exhausted while metrics corroborate 198–199 of 200 connections with waiting clients.",
+            "citationIds": [
+              "cite-6",
+              "cite-12"
+            ]
+          },
+          {
+            "at": "2026-12-10T14:07:00Z",
+            "title": "Checkout 5xx becomes user-visible",
+            "detail": "Gateway and checkout logs show upstream payments timeouts turning into 502 responses.",
+            "citationIds": [
+              "cite-21",
+              "cite-24"
+            ]
+          }
+        ],
+        "remediation": [
+          {
+            "order": 1,
+            "title": "Disable SETTLEMENT_V2 or roll back payments-service",
+            "detail": "Use the documented rollback to v2.17.4; no schema migration is required."
+          },
+          {
+            "order": 2,
+            "title": "Drain settlement workers",
+            "detail": "Restart or drain workers so borrowed Postgres connections are released safely."
+          },
+          {
+            "order": 3,
+            "title": "Verify recovery on the two causal metrics",
+            "detail": "Confirm active_connections falls below 120, waiting_clients returns to zero, and checkout 5xx stays down for ten minutes."
+          },
+          {
+            "order": 4,
+            "title": "Add the regression guard",
+            "detail": "Cover idempotency-hit settlement paths with a connection-release test and alert before pool utilization crosses 80%."
+          }
+        ],
+        "caveats": [
+          "This v1 run uses a synthetic incident fixture; it contains no production or customer data.",
+          "Archil mode uses real disk object writes, parallel grep, checkpoints, branch artifact mirrors and root checkpoint diff; grep searches read the root evidence because the Archil grep API has no branch selector.",
+          "Gemini structured causal verdict agreed with the evidence-backed chain and its citations cover deploy, leak, pool-exhaustion, and checkout-impact evidence in time order; deterministic evidence rules render the published causal facts and remediation. Model free text is not published or treated as independent proof."
+        ]
+      },
+      "completedAt": "2026-12-11T02:03:55.437Z"
+    },
+    "adapterUsage": {
+      "toolCallsUsed": 14,
+      "toolCallCap": 19,
+      "estimatedCostUsd": 0.0007
+    }
+  }
+}

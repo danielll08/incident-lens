@@ -6,7 +6,51 @@ The demo uses **INC-4711**, a synthetic checkout outage. Checkout timeouts and a
 
 ![Parallel hypothesis fan-out with cited evidence and the verified Archil usage map](docs/incident-lens-fanout.jpg)
 
-**Archil status.** The first approved live smoke passed on 2026-12-11 UTC in `aws-us-west-2`. It verified corpus object writes, 12 root grep searches, base/final checkpoints, four branch artifact mirrors, and the root diff; 26/26 citations read back correctly. The run used 14 investigation-side serverless calls plus one separately captured preflight exec call, about $0.00075 at list price before tiny storage/egress; the in-app usage map counts only the 14 investigation-side calls. The smoke disk was deleted and verified gone after proof capture. The default quickstart still runs locally without credentials. Gemini is optional as a validation layer; deterministic rules always render the published causal facts and remediation.
+**Archil status.** The first approved live smoke passed on 2026-12-11 UTC in `aws-us-west-2`, and the smoke disk was deleted and verified gone after proof capture. The default quickstart still runs locally without credentials. Gemini is optional as a validation layer; deterministic rules always render the published causal facts and remediation.
+
+## Architecture at a glance
+
+```text
+React console -> Node API -> investigation engine
+                              |
+                        EvidenceStore
+                              |
+                   synthetic corpus objects
+                              v
+                Archil root evidence disk
+                              |
+     +------------+-----------+-----------+------------+
+     |            |           |           |            |
+ bad-deploy   database    cache/Redis   payment-provider
+ agent        saturation  agent         agent
+     +------------+-----------+-----------+------------+
+        12 parallel serverless grep searches on the shared root
+
+Lifecycle proof on the same disk:
+  cp-base checkpoint -> four copy-on-write branches -> per-hypothesis mirrors
+  root artifact writes -> cp-final checkpoint -> root diff (7 changed paths)
+```
+
+## Why Archil unlocks this
+
+The investigation topology needs three things at once: many parallel readers over the same evidence, isolated per-hypothesis write namespaces, and a verifiable before/after record of what the investigation wrote. Recreating that with ordinary infrastructure means copying the bundle per agent or building snapshot, branch, search, and diff orchestration before the product idea can even be tested.
+
+Archil collapses those primitives into the demo path: serverless grep fans out the twelve evidence searches without provisioning search workers; a base checkpoint freezes the evidence state; cheap copy-on-write branches give each hypothesis its own artifact mirror; and a final checkpoint diff makes the written artifacts auditable. Grep has no branch selector, so the searches intentionally read the shared root evidence while the branches prove isolated artifact writes.
+
+## First live smoke proof
+
+First approved smoke, 2026-12-11 UTC, `aws-us-west-2`:
+
+| Claim | Verified result |
+| --- | --- |
+| Serverless grep searches | **12/12 completed** against the shared root evidence |
+| Branch artifact mirrors | **4/4 read back byte-exact** |
+| Evidence citations | **26/26 verified** against the synthetic corpus |
+| Root checkpoint diff | **7 changed paths**, including the final report plus four hypothesis artifact JSON files |
+| Investigation-side serverless usage | **14 calls / $0.0007** list-price estimate |
+| Simulated storage/search primitives in the Archil usage map | **0** |
+
+The 14-call in-app total excludes the separately captured preflight exec; including that preflight, estimated serverless usage was 15 calls / $0.00075 at list price before tiny storage/egress and billing rounding. Machine-readable proof is included in this repository: [readback verification](docs/demo-proof/readback-verify.json), [preflight](docs/demo-proof/preflight.json), [local API capture](docs/demo-proof/local-api-capture.json), [cleanup dry-run](docs/demo-proof/cleanup-dry-run.json), [cleanup deletion](docs/demo-proof/cleanup-delete.json), and [v2 recording metadata](docs/demo-proof/incident-lens-demo-archil-v2-voiced-recording-metadata.json).
 
 ## Quickstart
 
@@ -79,7 +123,7 @@ Set `INCIDENT_LENS_LLM=1` and configure a key to enable Gemini validation. Gemin
 
 Run `npm run typecheck`, `npm test`, and `npm run build` from this directory. The suite covers local file-and-line search, the synthetic incident outcome, structured causal Gemini validation and fallback, and offline Archil configuration and opt-in checks. For a manual mock check, expand a citation and compare its excerpt to the corresponding fixture line. Then confirm that the report separates the rollout from the downstream pool exhaustion and that the usage map marks checkpoint, branch, and diff as simulated.
 
-Earlier local checks passed for the build, test suite, and mock browser flow. One live local Gemini run passed the current structured causal validation while deterministic rules rendered the report. The path is also covered by citation, temporal, causal-order, and adversarial remediation regression tests. The approved 2026-12-11 live smoke additionally read back the fixture marker, final report, four hypothesis artifacts, four byte-exact branch mirrors, 26/26 citations, and a base/final root diff containing all five investigation artifact JSON files.
+Earlier local checks passed for the build, test suite, and mock browser flow. One live local Gemini run passed the current structured causal validation while deterministic rules rendered the report. The path is also covered by citation, temporal, causal-order, and adversarial remediation regression tests. The approved 2026-12-11 live smoke additionally read back the fixture marker, final report, four hypothesis artifacts, four byte-exact branch mirrors, 26/26 citations, and a base/final root diff with 7 changed paths, including all five investigation artifact JSON files.
 
 ## Safety and data boundaries
 

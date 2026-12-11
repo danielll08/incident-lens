@@ -1,0 +1,148 @@
+{
+  "file": "incident-lens-demo-archil-v2-voiced.mp4",
+  "sha256": "baec2042182601fdb6daa4884b170741b32f4ac5d0dcbcadcac6c8a25425cd99",
+  "durationSeconds": 138.625,
+  "bytes": 5762052,
+  "createdAtUtc": "2026-12-11T04:03:05Z",
+  "observedDemoAdapterMode": "archil",
+  "observedDemoReconcilerMode": "gemini",
+  "runId": "inv-2cd7601d-5f2c-45e1-9853-47adf466b529",
+  "runStatus": "complete",
+  "investigationToolCallsUsed": 14,
+  "investigationEstimatedCostUsd": 0.0007,
+  "preflightToolCallsEstimated": 1,
+  "totalServerlessToolCallsEstimated": 15,
+  "totalServerlessListPriceUsd": 0.00075,
+  "frames": 1109,
+  "nominalFrameRate": 8,
+  "contiguousFramesVerified": true,
+  "sourceVideo": {
+    "file": "incident-lens-demo-archil-v1.mp4",
+    "sha256": "c38014ab954d435de9d9ad5aea8126044e07ca85b2c0cebb8f6a0a820b1af3ce",
+    "videoBitstreamSha256": "baa854d4fe9cb5505a43a5746f3f12d59e3966d2025ba514f1f3884df9b42a58",
+    "videoBitstreamIdenticalInV2": true,
+    "note": "The v2 video stream was copied without re-encoding, so the original footage and burned-in captions are bit-for-bit identical to v1. The silent v1 file remains untouched as fallback."
+  },
+  "voiceover": {
+    "language": "en",
+    "type": "single-speaker synthetic voiceover",
+    "model": "gemini-2.5-flash-preview-tts",
+    "voice": "Kore",
+    "stylePrompt": "Read the product-demo narration exactly as written in a calm, clear, precise voice at a moderate pace",
+    "outputInVideo": "AAC stereo, 48000 Hz",
+    "narrationSource": "runs/archil-holiday-2026-12/demo-script.md on-camera narration beats, using the verified-Archil/Gemini-pass branches of the script",
+    "narrationFidelityNote": "Spoken lines follow the demo-script narration verbatim, with punctuation normalized for speech where needed (citation/timeline is spoken as \u201ccitation and timeline\u201d). The Archil operations sentence enumerates the operations the script instructed the narrator to name before the exact root-disk/copy-on-write lines.",
+    "alignmentMethod": "Nine separately synthesized segments were trimmed only for leading/trailing silence and placed at caption-cue-aligned start times. No segment was time-stretched (atempo 1.0 for every segment).",
+    "segments": [
+      {
+        "id": "01-intro",
+        "startSeconds": 0.4,
+        "effectiveEndSeconds": 7.031,
+        "durationSeconds": 6.631,
+        "atempo": 1.0,
+        "text": "This is a synthetic checkout outage. Errors spiked and the database pool is nearly full."
+      },
+      {
+        "id": "02-need",
+        "startSeconds": 8.5,
+        "effectiveEndSeconds": 12.093,
+        "durationSeconds": 3.593,
+        "atempo": 1.0,
+        "text": "I need to find the first event that explains both."
+      },
+      {
+        "id": "03-fanout",
+        "startSeconds": 13,
+        "effectiveEndSeconds": 21.257,
+        "durationSeconds": 8.257,
+        "atempo": 1.0,
+        "text": "Incident Lens checks the deploy, Postgres saturation, Redis, and the payment provider against the same evidence."
+      },
+      {
+        "id": "04-canary",
+        "startSeconds": 32.3,
+        "effectiveEndSeconds": 35.194,
+        "durationSeconds": 2.894,
+        "atempo": 1.0,
+        "text": "The canary enabled SETTLEMENT_V2."
+      },
+      {
+        "id": "05-release-db",
+        "startSeconds": 48.3,
+        "effectiveEndSeconds": 56.784,
+        "durationSeconds": 8.484,
+        "atempo": 1.0,
+        "text": "Here the new settlement path skips releasing a connection. The database findings show the pool exhausting afterward."
+      },
+      {
+        "id": "06-gemini-report",
+        "startSeconds": 64.4,
+        "effectiveEndSeconds": 77.769,
+        "durationSeconds": 13.369,
+        "atempo": 1.0,
+        "text": "Gemini\u2019s structured verdict agreed with the evidence-backed chain and passed citation and timeline checks. Deterministic evidence rules render the report so unsupported model text cannot override the evidence."
+      },
+      {
+        "id": "07-timeline-runbook",
+        "startSeconds": 83.4,
+        "effectiveEndSeconds": 95.747,
+        "durationSeconds": 12.347,
+        "atempo": 1.0,
+        "text": "The timeline connects the canary to the leak, the pool exhaustion, and the checkout timeouts. The runbook proposes disabling the flag or rolling back, then checking that connections and checkout recover."
+      },
+      {
+        "id": "08-archil-verified",
+        "startSeconds": 100.4,
+        "effectiveEndSeconds": 113.383,
+        "durationSeconds": 12.983,
+        "atempo": 1.0,
+        "text": "Object writes, serverless grep, checkpoints, branch artifact mirrors, and the root diff passed. Grep reads the root disk. The copy-on-write branches mirror the hypothesis results."
+      },
+      {
+        "id": "09-close",
+        "startSeconds": 124.5,
+        "effectiveEndSeconds": 131.019,
+        "durationSeconds": 6.519,
+        "atempo": 1.0,
+        "text": "Incident Lens gives the on-call engineer a cause, the lines that support it, and a first action to review."
+      }
+    ]
+  },
+  "validation": {
+    "ffprobe": {
+      "container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "video": "h264, 1280x800, 138.625 seconds",
+      "audio": "AAC stereo, 48000 Hz, 138.625 seconds",
+      "durationSeconds": 138.625
+    },
+    "fullDecodePass": true,
+    "sourceVideoBitstreamHashMatch": true,
+    "audioLoudness": {
+      "integratedLufs": -14.1,
+      "loudnessRangeLu": 7.3,
+      "truePeakDbfs": -1.4,
+      "meanVolumeDb": -20.0,
+      "maxVolumeDb": -1.4
+    },
+    "machineTranscription": {
+      "model": "gemini-3-flash-preview",
+      "expectedNormalizedWords": 171,
+      "transcribedNormalizedWords": 171,
+      "wordSequenceRatio": 1.0,
+      "note": "Case, punctuation, and SETTLEMENT_V2 styling were normalized for comparison; every expected word was transcribed in order."
+    },
+    "waveformImage": "incident-lens-demo-archil-v2-waveform.png",
+    "contactSheetImage": "incident-lens-demo-archil-v2-contact-sheet.jpg"
+  },
+  "proof": {
+    "fixtureRevisionVerified": true,
+    "citationsVerified": {
+      "checked": 26,
+      "verified": 26
+    },
+    "branchMirrorsVerified": 4,
+    "diffArtifactKeysVerified": 5,
+    "cleanupVerifiedGone": true
+  },
+  "note": "v2 adds only the English voiceover to the verified Archil v1 footage. Captions remain burned into the copied video stream; they are concise visual captions rather than a verbatim transcript of the longer demo-script narration. The original live-smoke capture caveat from v1 is unchanged: the video was assembled from 1109 contiguous frames of the original live run, and the investigation completed and was independently verified before cleanup."
+}

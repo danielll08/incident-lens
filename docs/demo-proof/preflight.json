@@ -1,0 +1,14 @@
+{
+  "diskId": "dsk-00000000001ef0f2",
+  "diskName": "incident-lens-evidence",
+  "region": "aws-us-west-2",
+  "checkpoint": "preflight-mxicc393",
+  "execExitCode": 0,
+  "checkpointCreateProven": true,
+  "fixtureRevisionMarked": true,
+  "fixtureCollisionChecked": true,
+  "diskCreatedByPreflight": true,
+  "stdout": "uid=0 archil=/usr/local/bin/archil Checkpoint 'preflight-mxicc393' created successfully. checkpoint_create_exit=0",
+  "stderr": "",
+  "note": "This preflight uses one serverless exec call and creates one uniquely named checkpoint on the smoke disk. It never prints credentials."
+}

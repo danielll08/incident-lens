@@ -1,0 +1,90 @@
+{
+  "diskId": "dsk-00000000001ef0f2",
+  "diskName": "incident-lens-evidence",
+  "region": "aws-us-west-2",
+  "runId": "inv-2cd7601d-5f2c-45e1-9853-47adf466b529",
+  "fixtureRevisionVerified": true,
+  "artifactResults": [
+    {
+      "key": "investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/final-report.json",
+      "present": true,
+      "shape": "final-report"
+    },
+    {
+      "key": "investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/bad-deploy.json",
+      "present": true,
+      "shape": "hypothesis",
+      "hypothesisId": "bad-deploy"
+    },
+    {
+      "key": "investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/database-saturation.json",
+      "present": true,
+      "shape": "hypothesis",
+      "hypothesisId": "database-saturation"
+    },
+    {
+      "key": "investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/cache-failure.json",
+      "present": true,
+      "shape": "hypothesis",
+      "hypothesisId": "cache-failure"
+    },
+    {
+      "key": "investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/provider-failure.json",
+      "present": true,
+      "shape": "hypothesis",
+      "hypothesisId": "provider-failure"
+    }
+  ],
+  "branchResults": [
+    {
+      "hypothesisId": "bad-deploy",
+      "branchName": "hyp-bad-deploy-9853-47adf466b529",
+      "artifactKey": "investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/bad-deploy.json",
+      "readable": true,
+      "exactContentVerified": true
+    },
+    {
+      "hypothesisId": "database-saturation",
+      "branchName": "hyp-database-saturation-9853-47adf466b529",
+      "artifactKey": "investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/database-saturation.json",
+      "readable": true,
+      "exactContentVerified": true
+    },
+    {
+      "hypothesisId": "cache-failure",
+      "branchName": "hyp-cache-failure-9853-47adf466b529",
+      "artifactKey": "investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/cache-failure.json",
+      "readable": true,
+      "exactContentVerified": true
+    },
+    {
+      "hypothesisId": "provider-failure",
+      "branchName": "hyp-provider-failure-9853-47adf466b529",
+      "artifactKey": "investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/provider-failure.json",
+      "readable": true,
+      "exactContentVerified": true
+    }
+  ],
+  "citations": {
+    "checked": 26,
+    "verified": 26
+  },
+  "checkpoints": {
+    "base": "cp-base-9853-47adf466b529",
+    "final": "cp-final-9853-47adf466b529"
+  },
+  "diff": {
+    "entryCount": 7,
+    "artifactKeysVerified": 5,
+    "paths": [
+      "investigations",
+      "investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529",
+      "investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/bad-deploy.json",
+      "investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/cache-failure.json",
+      "investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/database-saturation.json",
+      "investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/final-report.json",
+      "investigations/inv-2cd7601d-5f2c-45e1-9853-47adf466b529/provider-failure.json"
+    ]
+  },
+  "credentialsPrinted": false
+}
